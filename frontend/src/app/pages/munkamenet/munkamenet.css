@@ -1,0 +1,199 @@
+.dash-admin {
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ---------- Fejléc ---------- */
+.dash-hero {
+  background: linear-gradient(180deg, #090d16 0%, var(--hatter) 100%);
+  border-bottom: 1px solid var(--keret);
+}
+
+.blob { position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.25; pointer-events: none; }
+.b1 { width: 380px; height: 380px; background: #0284c7; top: -150px; left: -100px; }
+.b2 { width: 320px; height: 320px; background: #1d4ed8; bottom: -150px; right: -50px; }
+
+.cimke {
+  display: inline-block;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: var(--kartya-hatter);
+  border: 1px solid var(--keret);
+  color: var(--elsodleges);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* ---------- Panel (kártya) ---------- */
+.panel {
+  padding: 1.25rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.panel-fej {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--keret);
+}
+
+.halvany { color: var(--halvany); }
+.szoveg-hiba { color: #fca5a5; }
+
+/* ---------- Látványosság kártya: zöld árnyék = nyitva, narancs árnyék = zárva ---------- */
+.latv-kartya {
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.latv-kartya.nyitva {
+  border-color: rgba(34, 197, 94, 0.45);
+  box-shadow: 0 0 35px rgba(34, 197, 94, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.latv-kartya.zarva {
+  border-color: rgba(249, 115, 22, 0.45);
+  box-shadow: 0 0 35px rgba(249, 115, 22, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+/* ---------- Képek ---------- */
+.profil-foto {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid var(--keret);
+}
+
+.latogato-foto {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 0.75rem;
+  border: 1px solid var(--keret);
+}
+
+/* ---------- Állapotjelzők ---------- */
+.allapot-jelzo {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.allapot-jelzo.zold    { color: #86efac; background: rgba(34, 197, 94, 0.12);  border-color: rgba(34, 197, 94, 0.3); }
+.allapot-jelzo.narancs { color: #fdba74; background: rgba(249, 115, 22, 0.12); border-color: rgba(249, 115, 22, 0.35); }
+.allapot-jelzo.piros   { color: #fca5a5; background: rgba(239, 68, 68, 0.12);  border-color: rgba(239, 68, 68, 0.35); }
+.allapot-jelzo.kek     { color: var(--elsodleges); background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.35); }
+.allapot-jelzo.szurke  { color: var(--halvany); background: rgba(148, 163, 184, 0.1); border-color: rgba(148, 163, 184, 0.3); }
+
+/* ---------- Üzenetsávok ---------- */
+.jelzes {
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  border: 1px solid transparent;
+}
+
+.jelzes.siker { color: #86efac; background: rgba(34, 197, 94, 0.1);  border-color: rgba(34, 197, 94, 0.3); }
+.jelzes.hiba  { color: #fca5a5; background: rgba(239, 68, 68, 0.1);  border-color: rgba(239, 68, 68, 0.3); }
+.jelzes.figy  { color: #fdba74; background: rgba(249, 115, 22, 0.1); border-color: rgba(249, 115, 22, 0.35); }
+.jelzes.info  { color: #7dd3fc; background: rgba(56, 189, 248, 0.1); border-color: rgba(56, 189, 248, 0.3); }
+
+/* ---------- Irány gombok ---------- */
+.irany-gomb {
+  background: transparent;
+  color: var(--halvany);
+  border: 1px solid var(--keret);
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.irany-gomb:hover {
+  color: var(--szoveg);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.irany-gomb.aktiv-be {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.15);
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.irany-gomb.aktiv-ki {
+  color: #fdba74;
+  background: rgba(249, 115, 22, 0.15);
+  border-color: rgba(249, 115, 22, 0.45);
+}
+
+/* ---------- Veszélyes gomb (elutasítás) ---------- */
+.gomb-veszely {
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-weight: 600;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 10px;
+  transition: all 0.2s ease;
+}
+
+.gomb-veszely:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fecaca;
+  border-color: #ef4444;
+}
+
+.gomb-veszely:disabled { opacity: 0.5; }
+
+.input-group > .sotet-input { border-radius: 10px 0 0 10px; }
+.input-group > .gomb-veszely { border-radius: 0 10px 10px 0; }
+
+/* ---------- Táblázat ---------- */
+.table { font-size: 0.9rem; }
+.table th { font-weight: 600; font-size: 0.8rem; padding: 12px 14px; }
+.table td { padding: 11px 14px; color: var(--szoveg); }
+.table tbody tr:last-child td { border-bottom: none; }
+
+.table-responsive {
+  border: 1px solid var(--keret);
+  border-radius: 0.75rem;
+}
+
+.naplo-gorgeto {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.naplo-gorgeto thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* Elfogadva = zöld, elutasítva = narancs csík */
+.sor-aktiv td:first-child   { border-left: 4px solid #22c55e; }
+.sor-rejtett td:first-child { border-left: 4px solid #f97316; }
+
+.sor-aktiv   { --bs-table-bg: rgba(34, 197, 94, 0.06); }
+.sor-rejtett { --bs-table-bg: rgba(249, 115, 22, 0.07); }
+
+/* ---------- Listák ---------- */
+.sotet-lista .list-group-item {
+  background: transparent;
+  color: var(--szoveg);
+  border-color: var(--keret);
+}
+
+.lista-gorgeto {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.sor-veszely {
+  background: rgba(239, 68, 68, 0.1) !important;
+  border-left: 4px solid #ef4444;
+  padding-left: 0.75rem !important;
+}
+
+.uzenet-szoveg {
+  margin-top: 0.15rem;
+  overflow-wrap: anywhere;
+}

@@ -1,12 +1,10 @@
-// A csoportl indul ki, a csoport hoz tartozó kifizetés után létrehozza a csoporthoz tartozó bérleteket. 
-// és kezeli ki van benne ki a vezetője. 
-//csak a vezető indithatja el a megvásárlást. 
-// minden felhasználónak saját a QR kódja de csoporton belül mind ugyanarra  abérletre hivatkoznak.
-
-//A bérlet  mely látványosság és területen vannak meg
-
 // =====================================================================
 //  routes/berlet.js – Csoportos bérletek (turista)
+//
+//  A csoportból indul ki: a csoporthoz tartozó rendelés kifizetése után
+//  létrejön a bérlet. Csak a vezető indíthatja a vásárlást. Minden birtokosnak
+//  saját QR kódja van, de a csoporton belül mind ugyanarra a bérletre hivatkoznak.
+//  A bérlet a rendelés látványosságaira / területeire érvényes.
 //
 //  POST /api/berlet          bérlet létrehozása egy kifizetett rendelésből (csak a vezető)
 //  GET  /api/berlet          saját bérleteim
@@ -20,15 +18,21 @@
 //     Aki később csatlakozik, nem kap.
 //   - Aki kilép, a sora megmarad, de a bérletet nem használhatja.
 //   - Az állapot (inaktiv / aktiv / lejart) a dátumokból frissül minden lekérdezéskor.
+//   - Létrehozás után minden birtokos e-mailben megkapja a saját QR-kódját
+//     (qrEmailekKuldese → services/emailek.js, háttérben).
 //
-//  A berletLetrehozas() függvényt a rendeles_fizetes.js is használhatja sikeres fizetés után.
+//  Exportált függvények (a rendeles_fizetes.js használja sikeres fizetés után):
+//    berletLetrehozas(rendelesId, kezdet, vege, kulsoKapcsolat?)
+//    qrEmailekKuldese(berletId)
 // =====================================================================
 const express = require("express");
 const crypto = require("crypto");
-const pool = require("../db");
+const pool = require("../config/db");
 const auth = require("../middleware/auth");
 const authorize = require("../middleware/authorize");
 const { hibaValasz } = require("../utils/hiba");
+const { joId } = require("../utils/ellenorzes");
+const { qrEmail, hatterben } = require("../services/emailek");
 
 const router = express.Router();
 router.use(auth, authorize("turista"));
@@ -99,8 +103,55 @@ async function berletLetrehozas(rendelesId, kezdet, vege, kulsoKapcsolat) {
   }
 }
 
+// ---------------------------------------------------------------------
+//  QR-kód e-mailek: a bérlet minden birtokosa a SAJÁT kódját kapja.
+//  A QR-ba ugyanaz a qr_token kerül, amit a beolvasas.js a kapunál ellenőriz.
+//  Egy címzett hibája nem állítja meg a többit. A tranzakció UTÁN kell hívni.
+// ---------------------------------------------------------------------
+async function qrEmailekKuldese(berletId) {
+  const [birtokosok] = await pool.query(
+    `SELECT f.email, CONCAT(f.vezeteknev, ' ', f.keresztnev) AS nev, fb.qr_token,
+            b.ervenyes_kezdet, b.ervenyes_vege, b.rendeles_id, c.csoport_nev
+       FROM felhasznalo_berlet fb
+       JOIN felhasznalo f ON f.felhasznalo_id = fb.felhasznalo_id
+       JOIN berlet   b    ON b.berlet_id      = fb.berlet_id
+       JOIN rendeles r    ON r.rendeles_id    = b.rendeles_id
+       JOIN csoport  c    ON c.csoport_id     = r.csoport_id
+      WHERE fb.berlet_id = ?`,
+    [berletId]
+  );
+  if (!birtokosok.length) return;
 
-/*
+  const [teruletek] = await pool.query(
+    `SELECT CONCAT(l.megnevezes, ' – ', t.terulet_megnevezes) AS nev
+       FROM rendeles_teruletei rt
+       JOIN latvanyossag_terulet t ON t.terulet_id      = rt.terulet_id
+       JOIN latvanyossag         l ON l.latvanyossag_id = t.latvanyossag_id
+      WHERE rt.rendeles_id = ?
+      ORDER BY l.megnevezes, t.terulet_megnevezes`,
+    [birtokosok[0].rendeles_id]
+  );
+  const teruletNevek = teruletek.map((t) => t.nev);
+
+  let hibak = 0;
+  for (const b of birtokosok) {
+    try {
+      await qrEmail({
+        email: b.email,
+        nev: b.nev,
+        qrToken: b.qr_token,
+        csoportNev: b.csoport_nev,
+        berlet: { kezdet: b.ervenyes_kezdet, vege: b.ervenyes_vege },
+        teruletek: teruletNevek,
+      });
+    } catch (err) {
+      hibak++;
+      console.error(`QR e-mail hiba (berlet_id=${berletId}, ${b.email}):`, err.message);
+    }
+  }
+  if (hibak) throw new Error(`${hibak} / ${birtokosok.length} QR e-mail nem ment ki`);
+}
+
 // ---------- BÉRLET LÉTREHOZÁSA (csak a vezető) ----------
 // Body: { rendeles_id, ervenyes_kezdet, ervenyes_vege }   (pl. "2026-11-01 08:00")
 router.post("/", async (req, res) => {
@@ -110,7 +161,7 @@ router.post("/", async (req, res) => {
     if (!rendeles_id || !ervenyes_kezdet || !ervenyes_vege) {
       return res.status(400).json({ error: "Hiányzó mezők" });
     }
-    if (!Number.isInteger(Number(rendeles_id))) {
+    if (!joId(rendeles_id)) {
       return res.status(400).json({ error: "Hibás rendelés azonosító" });
     }
     const kezdet = new Date(ervenyes_kezdet);
@@ -137,12 +188,13 @@ router.post("/", async (req, res) => {
     if (rendeles.van_berlet) return res.status(409).json({ error: "Ehhez a rendeléshez már van bérlet" });
 
     const eredmeny = await berletLetrehozas(rendeles_id, ervenyes_kezdet, ervenyes_vege);
+    hatterben(qrEmailekKuldese(eredmeny.berlet_id), `QR-kódok: berlet_id=${eredmeny.berlet_id}`);
     res.status(201).json(eredmeny);
   } catch (err) {
     hibaValasz(res, err);
   }
 });
-*/
+
 // ---------- SAJÁT BÉRLETEIM ----------
 router.get("/", async (req, res) => {
   try {
@@ -171,21 +223,27 @@ router.get("/", async (req, res) => {
 // Melyik látványosság mely területeire érvényes. A vezető a birtokosokat is látja.
 router.get("/:id", async (req, res) => {
   try {
-    if (!Number.isInteger(Number(req.params.id))) return res.status(400).json({ error: "Hibás azonosító" });
+    if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
 
     await allapotFrissites();
 
-    const [sorok] = await pool.query(
-      `SELECT b.*, c.csoport_id, c.csoport_nev, c.vezeto_felhasznalo_id
-         FROM berlet b
-         JOIN rendeles r ON r.rendeles_id = b.rendeles_id
-         JOIN csoport  c ON c.csoport_id  = r.csoport_id
-        WHERE b.berlet_id = ?
-          AND (c.vezeto_felhasznalo_id = ?
-               OR EXISTS (SELECT 1 FROM felhasznalo_berlet fb
-                           WHERE fb.berlet_id = b.berlet_id AND fb.felhasznalo_id = ?))`,
-      [req.params.id, req.user.id, req.user.id]
-    );
+const [sorok] = await pool.query(
+  `SELECT b.*, c.csoport_id, c.csoport_nev, c.vezeto_felhasznalo_id,
+          v.vezeteknev  AS vezeto_vezeteknev,
+          v.keresztnev  AS vezeto_keresztnev,
+          me.vezeteknev AS sajat_vezeteknev,
+          me.keresztnev AS sajat_keresztnev
+     FROM berlet b
+     JOIN rendeles   r  ON r.rendeles_id = b.rendeles_id
+     JOIN csoport    c  ON c.csoport_id  = r.csoport_id
+     JOIN felhasznalo v  ON v.felhasznalo_id  = c.vezeto_felhasznalo_id
+     JOIN felhasznalo me ON me.felhasznalo_id = ?
+    WHERE b.berlet_id = ?
+      AND (c.vezeto_felhasznalo_id = ?
+           OR EXISTS (SELECT 1 FROM felhasznalo_berlet fb
+                       WHERE fb.berlet_id = b.berlet_id AND fb.felhasznalo_id = ?))`,
+  [req.user.id, req.params.id, req.user.id, req.user.id]
+);
     if (!sorok.length) return res.status(404).json({ error: "Nincs ilyen bérlet" });
     const berlet = sorok[0];
 
@@ -225,7 +283,7 @@ router.get("/:id", async (req, res) => {
 // A frontend rajzolja ki belőle a QR kódot.
 router.get("/:id/qr", async (req, res) => {
   try {
-    if (!Number.isInteger(Number(req.params.id))) return res.status(400).json({ error: "Hibás azonosító" });
+    if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
 
     await allapotFrissites();
 
@@ -252,3 +310,4 @@ router.get("/:id/qr", async (req, res) => {
 
 module.exports = router;
 module.exports.berletLetrehozas = berletLetrehozas;
+module.exports.qrEmailekKuldese = qrEmailekKuldese;

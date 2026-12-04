@@ -1,0 +1,376 @@
+<div class="dash-admin">
+  <!-- ================= FEJLÉC: profil + látványosság ================= -->
+  <section class="dash-hero position-relative overflow-hidden py-4">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+
+    <div class="container position-relative">
+      <div class="row g-3">
+        <!-- Profil -->
+        <div class="col-12 col-lg-5">
+          <div class="sotet-kartya panel h-100">
+            <div class="d-flex gap-3 align-items-center">
+              @if (profil.value(); as p) {
+                <img [src]="p.foto_url" alt="" class="profil-foto" />
+                <div>
+                  <span class="cimke mb-2">Dolgozó · {{ p.latvanyossag ?? '—' }}</span>
+                  <h1 class="h5 mb-1">{{ p.vezeteknev }} {{ p.keresztnev }}</h1>
+                  <div class="small halvany">{{ p.email }}</div>
+                  <a class="link-kiemelt small" routerLink="/felhasznalo/profil"
+                    >Profil szerkesztése</a
+                  >
+                </div>
+              } @else {
+                <p class="halvany mb-0">Profil betöltése...</p>
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- Látványosság állapota: zöld árnyék = nyitva, narancs árnyék = zárva / nincs beosztás -->
+        <div class="col-12 col-lg-7">
+          @if (allapot.error()) {
+            <div class="sotet-kartya panel latv-kartya zarva h-100">
+              <div class="jelzes hiba mb-0">
+                Nincs aktív látványosság beosztásod, a kapu nem használható.
+              </div>
+            </div>
+          } @else if (allapot.value(); as a) {
+            <div
+              class="sotet-kartya panel latv-kartya h-100"
+              [class.nyitva]="a.nyitva"
+              [class.zarva]="!a.nyitva"
+            >
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                  <h2 class="h5 mb-1">{{ a.latvanyossag }}</h2>
+                  <div class="small halvany">{{ a.tartozkodasi_cim }}</div>
+                </div>
+                <span class="allapot-jelzo" [class.zold]="a.nyitva" [class.narancs]="!a.nyitva">
+                  {{ a.nyitva ? 'NYITVA' : 'ZÁRVA' }}
+                </span>
+              </div>
+              <div class="small mt-3">
+                @if (a.ok) {
+                  <div class="szoveg-hiba mb-1">{{ a.ok }}</div>
+                }
+                @if (a.mai_nyitvatartas; as m) {
+                  <span class="halvany">Ma ({{ m.nap }}):</span>
+                  <strong>{{ m.allapot === 'zárva' ? 'zárva' : m.kezdet + ' - ' + m.vege }}</strong>
+                } @else {
+                  <span class="halvany">Mára nincs megadott nyitvatartás.</span>
+                }
+              </div>
+            </div>
+          } @else {
+            <div class="sotet-kartya panel latv-kartya h-100">
+              <p class="halvany mb-0">Betöltés...</p>
+            </div>
+          }
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-start">
+          <app-uzenet-iras mod="fo_adminnak" gombOsztaly="btn masodlagos-gomb py-2 px-3" />
+          <app-uzenet-iras mod="la_adminnak" gombOsztaly="btn masodlagos-gomb py-2 px-3" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="container py-4">
+    <div class="row g-4">
+      <!-- ================= KAPU ================= -->
+      <div class="col-12 col-xl-7">
+        <div class="sotet-kartya panel">
+          <div class="panel-fej d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h5 mb-0">Kapu</h2>
+            <div class="btn-group" role="group" aria-label="Kapu iránya">
+              <button
+                type="button"
+                class="btn irany-gomb"
+                [class.aktiv-be]="irany() === 'be'"
+                (click)="iranyValtas('be')"
+              >
+                <i class="bi bi-box-arrow-in-right"></i> Befelé
+              </button>
+              <button
+                type="button"
+                class="btn irany-gomb"
+                [class.aktiv-ki]="irany() === 'ki'"
+                (click)="iranyValtas('ki')"
+              >
+                <i class="bi bi-box-arrow-right"></i> Kifelé
+              </button>
+            </div>
+          </div>
+
+          <p class="small halvany">
+            {{
+              irany() === 'be'
+                ? 'Befelé kapu: a beolvasott QR alapján új belépés jön létre.'
+                : 'Kifelé kapu: a látogató nyitott belépése lezárul.'
+            }}
+          </p>
+
+          <!-- A QR bemenet cserélhető: csak a (beolvasva) eseményt kell bekötni -->
+          <!-- <app-qr-szoveges-bemenet [tiltva]="dolgozik() || !!allapot.error()" (beolvasva)="feldolgoz($event)" /> -->
+          <app-qr-kamera-bemenet
+            [tiltva]="dolgozik() || !!allapot.error()"
+            (beolvasva)="feldolgoz($event)"
+          />
+
+          @if (dolgozik()) {
+            <p class="halvany mt-3 mb-0">Feldolgozás...</p>
+          }
+
+          @if (eredmeny(); as e) {
+            <div
+              class="jelzes mt-3 mb-0"
+              [class.siker]="e.tipus === 'siker'"
+              [class.hiba]="e.tipus === 'hiba'"
+              [class.figy]="e.tipus === 'figyelmeztetes'"
+            >
+              {{ e.szoveg }}
+            </div>
+          }
+
+          <!-- Beolvasott látogató (befelé) -->
+          @if (ellenorzott(); as q) {
+            <div class="sotet-info-kartya p-3 mt-3">
+              <div class="d-flex gap-3 align-items-center mb-3">
+                <img [src]="q.birtokos.foto_url" alt="" class="latogato-foto" />
+                <div>
+                  <div class="fw-semibold fs-5">
+                    {{ q.birtokos.vezeteknev }} {{ q.birtokos.keresztnev }}
+                  </div>
+                  <div class="small halvany">
+                    Csoport: {{ q.berlet.csoport_nev }} · Érvényes:
+                    {{ q.berlet.ervenyes_kezdet | date: 'yyyy.MM.dd.' }} –
+                    {{ q.berlet.ervenyes_vege | date: 'yyyy.MM.dd.' }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="small mb-3">
+                <span class="halvany">Területek itt:</span>
+                @for (t of q.teruletek; track t.terulet_id) {
+                  <span class="allapot-jelzo szurke me-1">{{ t.terulet_megnevezes }}</span>
+                } @empty {
+                  <span class="szoveg-hiba">nincs</span>
+                }
+              </div>
+
+              <!-- Kedvezmény: kék = teljes árú, narancs = kedvezményes -->
+              @if (kedvezmenyInfo(); as k) {
+                @if (!k.kedvezmenyes) {
+                  <span class="allapot-jelzo kek mb-3">Teljes árú (Felnőtt)</span>
+                } @else if (k.elfogadott) {
+                  <div class="jelzes figy mb-3">
+                    <span class="allapot-jelzo narancs me-1"
+                      >Kedvezményes: {{ k.nev }} ({{ k.mertek }}%)</span
+                    >
+                    Ellenőrizd az igazoló okmányt! Ha nem tudja igazolni, utasítsd el.
+                  </div>
+                } @else {
+                  <div class="jelzes info mb-3">
+                    A látogató kedvezménye ({{ k.nev }}) ennél a látványosságnál nem érvényes –
+                    <b>teljes árú</b> belépés.
+                  </div>
+                }
+              }
+
+              @switch (q.kovetkezo) {
+                @case ('belepes') {
+                  <div class="d-flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      class="btn sotet-gomb"
+                      [disabled]="dolgozik()"
+                      (click)="beleptet()"
+                    >
+                      Beléptetés
+                    </button>
+                    <button type="button" class="btn masodlagos-gomb-megse" (click)="megse()">
+                      Mégse
+                    </button>
+                  </div>
+                  <form class="input-group mt-3" [formRoot]="elutasitasForm">
+                    <input
+                      type="text"
+                      class="form-control sotet-input"
+                      placeholder="Elutasítás oka (pl. nem tudta igazolni a diákigazolványt)"
+                      aria-label="Elutasítás oka"
+                      [formField]="elutasitasForm.ok"
+                    />
+                    <button
+                      type="submit"
+                      class="btn gomb-veszely"
+                      [disabled]="!elutasitasForm().valid() || dolgozik()"
+                    >
+                      Elutasítás
+                    </button>
+                  </form>
+                }
+                @case ('kilepes') {
+                  <div class="jelzes info mb-3">
+                    A látogató már bent van ennél a látványosságnál.
+                  </div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      class="btn kek-gomb"
+                      [disabled]="dolgozik()"
+                      (click)="kileptet()"
+                    >
+                      Kiléptetés
+                    </button>
+                    <button type="button" class="btn masodlagos-gomb-megse" (click)="megse()">
+                      Mégse
+                    </button>
+                  </div>
+                }
+                @default {
+                  <div class="jelzes hiba mb-3">Nem léphet be: {{ q.elutasitas_oka }}</div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      class="btn gomb-veszely"
+                      [disabled]="dolgozik()"
+                      (click)="elutasitasRogzitese()"
+                    >
+                      Elutasítás rögzítése
+                    </button>
+                    <button type="button" class="btn masodlagos-gomb-megse" (click)="megse()">
+                      Mégse
+                    </button>
+                  </div>
+                }
+              }
+            </div>
+          }
+        </div>
+
+        <!-- ================= MAI NAPLÓ ================= -->
+        <div class="sotet-kartya panel mt-4">
+          <div class="panel-fej d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h6 mb-0">Mai beolvasások</h2>
+            <button type="button" class="btn btn-sm masodlagos-gomb" (click)="frissit()">
+              Frissítés
+            </button>
+          </div>
+          <div class="table-responsive naplo-gorgeto">
+            <table class="table sotet-tabla table-sm align-middle mb-0">
+              <thead class="sticky-top">
+                <tr>
+                  <th>Belépés</th>
+                  <th>Kilépés</th>
+                  <th>Látogató</th>
+                  <th>Eredmény</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (n of naplo.value(); track n.naplo_id) {
+                  <tr
+                    [class.sor-aktiv]="n.validalas_eredmeny_QR === 'elfogadva'"
+                    [class.sor-rejtett]="n.validalas_eredmeny_QR === 'elutasitva'"
+                  >
+                    <td>{{ n.belepes_ideje | date: 'HH:mm' }}</td>
+                    <td>{{ n.kilepes_ideje ? (n.kilepes_ideje | date: 'HH:mm') : '—' }}</td>
+                    <td>{{ n.vezeteknev }} {{ n.keresztnev }}</td>
+                    <td>
+                      <span
+                        class="allapot-jelzo"
+                        [class.zold]="n.validalas_eredmeny_QR === 'elfogadva'"
+                        [class.piros]="n.validalas_eredmeny_QR === 'elutasitva'"
+                      >
+                        {{ n.validalas_eredmeny_QR }}
+                      </span>
+                      @if (n.elutasitas_oka) {
+                        <div class="small halvany">{{ n.elutasitas_oka }}</div>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="text-center halvany py-3">Ma még nem volt beolvasás.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= JOBB OLDAL ================= -->
+      <div class="col-12 col-xl-5">
+        <!-- Bent lévők -->
+        <div class="sotet-kartya panel">
+          <div class="panel-fej d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h6 mb-0">Most bent ({{ bent.value()?.bent?.length ?? 0 }})</h2>
+            <button type="button" class="btn btn-sm masodlagos-gomb" (click)="bent.reload()">
+              Frissítés
+            </button>
+          </div>
+
+          @if (bent.value()?.figyelmeztetes; as f) {
+            <div class="jelzes hiba">{{ f }}</div>
+          }
+
+          <ul class="list-group list-group-flush sotet-lista lista-gorgeto">
+            @for (b of bent.value()?.bent ?? []; track b.naplo_id) {
+              <li
+                class="list-group-item d-flex justify-content-between align-items-center px-0"
+                [class.sor-veszely]="b.zaras_utan_bent"
+              >
+                <div>
+                  <div class="fw-semibold">{{ b.vezeteknev }} {{ b.keresztnev }}</div>
+                  <div class="small halvany">
+                    Belépett: {{ b.belepes_ideje | date: 'yyyy.MM.dd. HH:mm' }}
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm kek-gomb" (click)="keziKilepes(b)">
+                  Kiléptetés
+                </button>
+              </li>
+            } @empty {
+              <li class="list-group-item halvany px-0">Senki nincs bent.</li>
+            }
+          </ul>
+        </div>
+
+        <!-- Figyelmeztetések -->
+        <div class="sotet-kartya panel mt-4">
+          <div class="panel-fej mb-3"><h2 class="h6 mb-0">Figyelmeztetések (7 nap)</h2></div>
+          <ul class="list-group list-group-flush sotet-lista lista-gorgeto">
+            @for (f of figyelmeztetesek.value(); track f.naplo_id) {
+              <li class="list-group-item px-0">
+                <span
+                  class="allapot-jelzo me-1"
+                  [class.piros]="f.tipus === 'illetektelen'"
+                  [class.narancs]="f.tipus === 'automatikus'"
+                  [class.szurke]="f.tipus === 'kezi'"
+                >
+                  {{
+                    f.tipus === 'illetektelen'
+                      ? 'Illetéktelen QR'
+                      : f.tipus === 'automatikus'
+                        ? 'Automatikus kiléptetés'
+                        : 'Kézi kiléptetés'
+                  }}
+                </span>
+                <span class="small halvany"
+                  >{{ f.belepes_ideje | date: 'MM.dd. HH:mm' }} · {{ f.latvanyossag }}</span
+                >
+                <div class="small mt-1">
+                  <b>{{ f.vezeteknev }} {{ f.keresztnev }}</b> – {{ f.elutasitas_oka }}
+                </div>
+              </li>
+            } @empty {
+              <li class="list-group-item halvany px-0">Nincs figyelmeztetés.</li>
+            }
+          </ul>
+        </div>
+     
+      </div>
+    </div>
+  </div>
+</div>

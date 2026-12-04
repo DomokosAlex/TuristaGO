@@ -1,0 +1,224 @@
+
+.fooldal {
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.hero {
+  background: linear-gradient(180deg, #090d16 0%, var(--hatter) 100%);
+  border-bottom: 1px solid var(--keret);
+}
+
+/* hero oldalon a kor/oval szines */
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(120px);
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.b1 {
+  width: 450px;
+  height: 450px;
+  background: #0284c7;
+  top: -150px;
+  left: -100px;
+}
+
+.b2 {
+  width: 400px;
+  height: 400px;
+  background: #1d4ed8;
+  bottom: -120px;
+  right: -50px;
+}
+
+/**/
+
+.cimke {
+  display: inline-block;
+  padding: 0.4rem 1rem;
+  border-radius: 999px;
+  background: var(--kartya-hatter);
+  border: 1px solid var(--keret);
+  color: var(--elsodleges);
+  font-size: 1rem;
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.hero h1 {
+  font-size: clamp(2.3rem, 6vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1.12;
+ 
+}
+
+.kiemel {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.hero .lead {
+  max-width: 480px;
+  color: var(--halvany);
+  font-size: 1.4rem;
+  line-height: 1.6;
+}
+
+/* ---------- HERO kártya ---------- */
+.hero-vizual {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: fit-content;
+}
+
+.mini-kartya {
+  width: 290px;
+  padding: 1.5rem;
+  transform: rotate(-2deg);
+  animation: lebegKartya 7s ease-in-out infinite alternate;
+}
+
+/* ---------- Szekciócímek ---------- */
+.szekcio-cim {
+  font-size: clamp(1.6rem, 3.2vw, 2.1rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.szekcio-alcim {
+  color: var(--halvany);
+  font-size: 1.05rem;
+}
+
+
+/* ---------- Lépések ---------- */
+.lepes {
+  position: relative;
+  padding: 2.25rem 1.75rem 1.75rem;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.lepes:hover {
+  transform: translateY(-4px);
+  border-color: #334155;
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+}
+
+.szam {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--elsodleges);
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--kartya-hatter);
+  border: 1px solid var(--elsodleges);
+  border-radius: 50%;
+}
+
+.lepes .ikon {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 2.1rem;
+}
+
+.lepes h3 {
+  margin: 0.5rem 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.lepes p {
+  margin: 0;
+  color: var(--halvany);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+
+/* ---------- Kategóriák ---------- */
+.kat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1.35rem;
+  color: var(--szoveg);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--kartya-hatter);
+  border: 1px solid var(--keret);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transition: all 0.2s ease;
+}
+
+.kat span {
+  font-size: 1.2rem;
+}
+
+.kat:hover {
+  color: var(--elsodleges);
+  background: #1e293b;
+  border-color: #38bdf8;
+  transform: translateY(-2px);
+}
+
+
+/* ---------- Záró felhívás ---------- */
+.felhivas {
+  padding: 3.5rem 2rem;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+  border: 1px solid #1e293b;
+  border-radius: 1.75rem;
+  box-shadow: 0 20px 40px -15px rgba(29, 78, 216, 0.3);
+}
+
+.felhivas h2 {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.felhivas p {
+  color: var(--halvany);
+  font-size: 1.05rem;
+}
+
+
+/* ---------- Animációk ---------- */
+@keyframes lebegKartya {
+  from {
+    transform: rotate(-2deg) translateY(0);
+  }
+
+  to {
+    transform: rotate(-1deg) translateY(-8px);
+  }
+}
+
+@keyframes lebegElem {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(-10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-kartya,
+  .lebego {
+    animation: none;
+  }
+}

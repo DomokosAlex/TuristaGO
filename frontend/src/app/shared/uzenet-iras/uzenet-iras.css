@@ -1,0 +1,152 @@
+/* ---------- Modal ---------- */
+.uzenet-modal .modal-content {
+  background: rgba(10, 16, 28, 0.96);
+  color: var(--szoveg);
+  border: 1px solid var(--keret);
+  border-radius: 1.25rem;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), 0 0 60px rgba(29, 78, 216, 0.15);
+  animation: modalBelep 0.25s ease;
+}
+
+.uzenet-modal .modal-header,
+.uzenet-modal .modal-footer {
+  border-color: var(--keret);
+  padding: 1.1rem 1.5rem;
+}
+
+.uzenet-modal .modal-body {
+  padding: 1.5rem;
+}
+
+.uzenet-hatter {
+  --bs-backdrop-bg: #020617;
+  --bs-backdrop-opacity: 0.75;
+  backdrop-filter: blur(4px);
+}
+
+.modal-ikon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--elsodleges);
+  font-size: 1.15rem;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid var(--keret);
+  border-radius: 12px;
+}
+
+/* sötét témán a bezáró X-nek világosnak kell lennie */
+.uzenet-modal .btn-close,
+.siker-ertesites .btn-close {
+  filter: invert(1) grayscale(100%) brightness(200%);
+  opacity: 0.6;
+}
+
+.uzenet-modal .btn-close:hover,
+.siker-ertesites .btn-close:hover {
+  opacity: 1;
+}
+
+.modal-leiras {
+  color: var(--halvany);
+  font-size: 0.92rem;
+  margin-bottom: 1.25rem;
+}
+
+.mod-label {
+  color: var(--szoveg);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Input mezők: a globális .sotet-input-ot egészítjük ki ---------- */
+.uzenet-modal .sotet-input:focus {
+  color: var(--szoveg);
+}
+
+.uzenet-modal textarea.sotet-input {
+  resize: vertical;
+  min-height: 140px;
+}
+
+.karakter-szamlalo {
+  color: var(--halvany);
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+/* ---------- Címzett választó (rádió -> pill) ---------- */
+.valaszto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.valaszto > div {
+  position: relative;
+}
+
+.valaszto input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.valaszto label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.1rem;
+  color: var(--halvany);
+  font-size: 0.92rem;
+  font-weight: 600;
+  background: rgba(3, 7, 18, 0.6);
+  border: 1px solid var(--keret);
+  border-radius: 10px;
+  transition: all 0.2s ease;
+  pointer-events: none;
+}
+
+.valaszto input:hover + label {
+  color: var(--szoveg);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.valaszto input:checked + label {
+  color: var(--elsodleges);
+  background: rgba(56, 189, 248, 0.12);
+  border-color: var(--elsodleges);
+  box-shadow: 0 0 15px rgba(56, 189, 248, 0.15);
+}
+
+.valaszto input:focus-visible + label {
+  outline: 2px solid var(--elsodleges);
+  outline-offset: 2px;
+}
+
+/* ---------- Siker értesítés ---------- */
+.siker-ertesites {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding: 0.65rem 1rem;
+  color: #86efac;
+  font-size: 0.9rem;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  border-radius: 10px;
+  animation: modalBelep 0.25s ease;
+}
+
+@keyframes modalBelep {
+  from { opacity: 0; transform: translateY(-10px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+

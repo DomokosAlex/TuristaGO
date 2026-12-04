@@ -1,0 +1,254 @@
+.uzenetek {
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ---------- Fejléc ---------- */
+.uzenet-hero {
+  background: linear-gradient(180deg, #090d16 0%, var(--hatter) 100%);
+  border-bottom: 1px solid var(--keret);
+}
+
+.uzenet-hero h1 {
+  font-size: clamp(1.8rem, 4.5vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.uzenet-alcim {
+  color: var(--halvany);
+}
+
+/* (ha nincs globálisan) */
+.blob { position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.25; pointer-events: none; }
+.b1 { width: 380px; height: 380px; background: #0284c7; top: -150px; left: -100px; }
+.b2 { width: 320px; height: 320px; background: #1d4ed8; bottom: -150px; right: -50px; }
+
+.cimke {
+  display: inline-block;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: var(--kartya-hatter);
+  border: 1px solid var(--keret);
+  color: var(--elsodleges);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.kiemel {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ---------- Fülek (pill) ---------- */
+.uzenet-fulek {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  background: var(--kartya-hatter);
+  border: 1px solid var(--keret);
+  border-radius: 12px;
+}
+
+.ful {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.1rem;
+  color: var(--halvany);
+  font-weight: 600;
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  transition: all 0.2s ease;
+}
+
+.ful:hover {
+  color: var(--szoveg);
+}
+
+.ful.aktiv {
+  color: #030712;
+  background: var(--elsodleges);
+  box-shadow: 0 4px 15px rgba(56, 189, 248, 0.25);
+}
+
+/* ---------- Üzenetkártya ---------- */
+.uzenet-kartya {
+  border-radius: 1rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.uzenet-kartya:hover {
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
+.uzenet-kartya.olvasatlan {
+  border-color: var(--elsodleges);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(56, 189, 248, 0.15);
+}
+
+.uzenet-fej {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+}
+
+.uzenet-fej:focus-visible {
+  outline: 2px solid var(--elsodleges);
+  outline-offset: -2px;
+  border-radius: 1rem;
+}
+
+.min-w-0 { min-width: 0; }
+
+.uzenet-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  color: var(--elsodleges);
+  font-size: 1.25rem;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid var(--keret);
+  border-radius: 12px;
+}
+
+.uzenet-avatar.korlevel {
+  color: #818cf8;
+  background: rgba(129, 140, 248, 0.12);
+}
+
+.uzenet-targy {
+  font-weight: 700;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.uzenet-datum {
+  flex-shrink: 0;
+  color: var(--halvany);
+  white-space: nowrap;
+}
+
+.uzenet-meta {
+  margin-top: 0.2rem;
+  color: var(--halvany);
+  font-size: 0.875rem;
+}
+
+.tipus-chip {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0.1rem 0.55rem;
+  color: var(--elsodleges);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid var(--keret);
+  border-radius: 999px;
+}
+
+.uj-badge {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0.1rem 0.5rem;
+  color: #030712;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+  background: var(--elsodleges);
+  border-radius: 999px;
+}
+
+.uzenet-nyil {
+  color: var(--halvany);
+  transition: transform 0.25s ease;
+}
+
+.uzenet-kartya.nyitva .uzenet-nyil {
+  transform: rotate(180deg);
+}
+
+.uzenet-torzs {
+  margin: 0 1.25rem 1.25rem;
+  padding: 1rem 1.1rem;
+  line-height: 1.6;
+  background: rgba(3, 7, 18, 0.4);
+  border: 1px solid var(--keret);
+  border-radius: 0.75rem;
+  animation: uzenetNyit 0.25s ease;
+}
+
+/* ---------- Elküldött: címzettek ---------- */
+.cimzettek summary {
+  cursor: pointer;
+  color: var(--elsodleges);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.olvasott-szam {
+  margin-left: 0.5rem;
+  color: var(--halvany);
+  font-weight: 500;
+}
+
+.uzenet-tabla {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--szoveg);
+  --bs-table-border-color: var(--keret);
+  --bs-table-striped-bg: transparent;
+  color: var(--szoveg);
+  font-size: 0.9rem;
+}
+
+.uzenet-tabla th {
+  color: var(--halvany);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.email-badge {
+  display: inline-block;
+  padding: 0.15rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.email-badge.ok   { color: #86efac; background: rgba(34, 197, 94, 0.12);  border-color: rgba(34, 197, 94, 0.3); }
+.email-badge.hiba { color: #fca5a5; background: rgba(239, 68, 68, 0.12);  border-color: rgba(239, 68, 68, 0.3); }
+.email-badge.var  { color: var(--halvany); background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.3); }
+
+/* ---------- Üres állapot ---------- */
+.ures-allapot {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  color: var(--halvany);
+}
+
+.ures-allapot i {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--elsodleges);
+  font-size: 2.5rem;
+  opacity: 0.7;
+}
+
+.ures-allapot p { margin: 0; }
+
+@keyframes uzenetNyit {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

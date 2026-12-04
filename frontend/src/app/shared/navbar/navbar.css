@@ -1,0 +1,55 @@
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: gray;
+  font-size: 20px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.sotet-navbar{
+  background: var(--kartya-hatter);
+}
+img {
+  flex-shrink: 0;
+  width: 45px;
+  height: 45px;
+  object-fit: contain;
+  background: #f7f6f2;
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.navbar-gomb {
+  background: transparent !important;
+  color: var(--szoveg) !important;
+  font-weight: 600;
+  padding: 0.75rem 1.5rem;
+  border: none;
+  text-decoration: none;
+  box-shadow: none !important;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+/* Hover */
+.navbar-gomb:hover {
+  background: transparent !important;
+  color: var(--elsodleges) !important;
+  border-bottom: 1px solid white;
+  transform: translateY(-2px);
+}
+
+/* Aktív útvonal */
+.navbar-gomb.active {
+  background: transparent !important;
+  color: var(--elsodleges) !important;
+}
+
+/* Kattintás és fókusz */
+.navbar-gomb:focus,
+.navbar-gomb:active,
+.navbar-gomb:focus-visible {
+  background: transparent !important;
+  color: var(--elsodleges) !important;
+  box-shadow: none !important;
+}

@@ -1,0 +1,674 @@
+<div class="dash">
+  <!-- FEJLÉC -->
+  <section class="dash-hero position-relative overflow-hidden">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+
+    <div class="container-fluid px-3 px-lg-4 py-4 position-relative">
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+          <span class="cimke"><i class="bi bi-speedometer2 me-1"></i> Irányítópult</span>
+          <h1 class="h2 mt-3 mb-0 fw-bold">Látványosság <span class="kiemel">admin</span></h1>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 align-items-start">
+          <!-- Körlevél: csak a saját dolgozóknak (a címzetteket a backend határozza meg) -->
+          <app-uzenet-iras mod="la_korlevel" gombOsztaly="btn masodlagos-gomb py-2 px-3" />
+          <!-- Üzenet a Fő adminnak: ugyanaz a szerkesztő és sablon, címzett-választás nélkül -->
+          <app-uzenet-iras mod="fo_adminnak" gombOsztaly="btn masodlagos-gomb py-2 px-3" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="container-fluid px-3 px-lg-4 py-4">
+    <div class="row g-4">
+      <!-- ================= 1. SAJÁT LÁTVÁNYOSSÁG ================= -->
+      <div class="col-12">
+        <div class="card sotet-kartya dash-kartya h-100">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="h5 fw-bold mb-0">Saját látványosság</h2>
+              @if (!latvSzerkesztes() && latvanyossagId()) {
+                <button type="button" class="btn btn-sm masodlagos-gomb" (click)="latvSzerkesztesInditasa()">
+                  <i class="bi bi-pencil me-1"></i> Adatok módosítása
+                </button>
+              }
+            </div>
+
+            @if (latvSiker()) {
+              <div class="alert alert-success py-2">{{ latvSiker() }}</div>
+            }
+
+            @if (sajatom.error()) {
+              <p class="text-danger">Nem sikerült betölteni a látványosságot.</p>
+            } @else if (sajatom.value(); as l) {
+              <!-- ---------- Feltétel / levétel ---------- -->
+              <div class="sotet-info-kartya p-3 mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <div>
+                    <span class="text-secondary me-1">Állapot:</span>
+                    @switch (megjelenesAllapot()) {
+                      @case ('lathato') {
+                        <span class="badge rounded-pill text-bg-success">Kint van</span>
+                      }
+                      @case ('utemezett') {
+                        <span class="badge rounded-pill text-bg-warning">
+                          Kikerül: {{ l.megjelenes_kezdete | date: 'yyyy.MM.dd. HH:mm' }}
+                        </span>
+                      }
+                      @default {
+                        <span class="badge rounded-pill text-bg-secondary">Nincs kint</span>
+                      }
+                    }
+                  </div>
+
+                  @if (megjelenesAllapot() === 'rejtett') {
+                    <div class="d-flex gap-2 align-items-center">
+                      <input
+                        #kezdetInput
+                        type="datetime-local"
+                        class="form-control form-control-sm sotet-input"
+                        aria-label="Megjelenés kezdete"
+                        [value]="megjKezdete()"
+                        (input)="megjKezdete.set(kezdetInput.value)"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-success text-nowrap"
+                        [disabled]="megjKuldes()"
+                        (click)="latvanyossagFeltetel()"
+                      >
+                        {{ megjKuldes() ? 'Folyamatban...' : 'Feltétel' }}
+                      </button>
+                    </div>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-danger"
+                      [disabled]="megjKuldes()"
+                      (click)="latvanyossagLevetel()"
+                    >
+                      {{ megjKuldes() ? 'Folyamatban...' : 'Levétel' }}
+                    </button>
+                  }
+                </div>
+
+                @if (megjelenesAllapot() === 'rejtett') {
+                  <div class="form-text">Ha nem adsz meg dátumot, azonnal kikerül.</div>
+                }
+                @if (megjHiba()) {
+                  <p class="text-danger small mt-1 mb-0">{{ megjHiba() }}</p>
+                }
+              </div>
+
+              <!-- ---------- Képek megjelenítése ---------- -->
+              @if (carouselKepek().length === 1) {
+                <img [src]="carouselKepek()[0].kep_url" alt="Borítókép" class="card-img-top dash-boritokep" />
+              } @else if (carouselKepek().length > 1) {
+                <div
+                  class="kc mb-3"
+                  (mouseenter)="carouselSzunetel(true)"
+                  (mouseleave)="carouselSzunetel(false)"
+                >
+                  <div class="kc-szinpad">
+                    @for (k of carouselKepek(); track k.kep_id; let i = $index) {
+                      <div
+                        class="kc-slide"
+                        [class.kc-kozep]="carouselPoz(i) === 0"
+                        [class.kc-bal]="carouselPoz(i) === -1"
+                        [class.kc-jobb]="carouselPoz(i) === 1"
+                        [class.kc-rejtett]="carouselPoz(i) > 1 || carouselPoz(i) < -1"
+                        (click)="carouselSzelsoKattintas(i)"
+                      >
+                        <img [src]="k.kep_url" [alt]="'Kép ' + (i + 1)" draggable="false" />
+                      </div>
+                    }
+                  </div>
+
+                  <button type="button" class="kc-nyil kc-nyil-bal" aria-label="Előző" (click)="carouselElozo()">
+                    <i class="bi bi-arrow-left"></i>
+                  </button>
+                  <button type="button" class="kc-nyil kc-nyil-jobb" aria-label="Következő" (click)="carouselKovetkezo()">
+                    <i class="bi bi-arrow-right"></i>
+                  </button>
+
+                  <div class="kc-pontok">
+                    @for (k of carouselKepek(); track k.kep_id; let i = $index) {
+                      <button
+                        type="button"
+                        class="kc-pont"
+                        [class.aktiv]="i === carouselKozep()"
+                        [attr.aria-label]="i + 1 + '. kép'"
+                        (click)="carouselUgras(i)"
+                      ></button>
+                    }
+                  </div>
+                </div>
+              }
+
+              <!-- ---------- Adatok: szerkesztés / megjelenítés ---------- -->
+              @if (latvSzerkesztes()) {
+                <form [formRoot]="latvForm" class="d-grid gap-3">
+                  <div>
+                    <label for="latv-nev" class="form-label">Név</label>
+                    <input
+                      id="latv-nev"
+                      type="text"
+                      class="form-control sotet-input"
+                      [formField]="latvForm.megnevezes"
+                      [class.is-invalid]="latvForm.megnevezes().invalid() && latvForm.megnevezes().touched()"
+                    />
+                    <div class="invalid-feedback">Kötelező mező.</div>
+                  </div>
+
+                  <div>
+                    <label for="latv-cim" class="form-label">Cím</label>
+                    <input
+                      id="latv-cim"
+                      type="text"
+                      class="form-control sotet-input"
+                      [formField]="latvForm.tartozkodasi_cim"
+                      [class.is-invalid]="latvForm.tartozkodasi_cim().invalid() && latvForm.tartozkodasi_cim().touched()"
+                    />
+                    <div class="invalid-feedback">Kötelező mező.</div>
+                  </div>
+
+                  <div>
+                    <label for="latv-leiras" class="form-label">Leírás</label>
+                    <textarea
+                      id="latv-leiras"
+                      rows="5"
+                      class="form-control sotet-input"
+                      [formField]="latvForm.leiras"
+                      [class.is-invalid]="latvForm.leiras().invalid() && latvForm.leiras().touched()"
+                    ></textarea>
+                    <div class="invalid-feedback">Kötelező mező.</div>
+                  </div>
+
+                  @if (latvHiba()) {
+                    <div class="alert alert-danger mb-0" role="alert">{{ latvHiba() }}</div>
+                  }
+
+                  <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn masodlagos-gomb-megse" (click)="latvMegse()">Mégse</button>
+                    <button
+                      type="submit"
+                      class="btn masodlagos-gomb"
+                      [disabled]="!latvForm().valid() || latvForm().submitting()"
+                    >
+                      Mentés
+                    </button>
+                  </div>
+                </form>
+              } @else {
+                <dl class="dash-adatok mb-0">
+                  <dt>Név</dt>
+                  <dd>{{ l.megnevezes }}</dd>
+                  <dt>Cím</dt>
+                  <dd>{{ l.tartozkodasi_cim }}</dd>
+                  <dt>Leírás</dt>
+                  <dd class="mb-0" style="white-space: pre-line">{{ l.leiras }}</dd>
+                </dl>
+              }
+            } @else {
+              <p class="text-secondary">Betöltés...</p>
+            }
+          </div>
+
+          <!-- ---------- KÉPEK: alsó sáv ---------- -->
+          <div class="card-footer">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-semibold">Képek</span>
+              <button
+                type="button"
+                class="btn btn-sm masodlagos-gomb"
+                [disabled]="kepKuldes() || !latvanyossagId()"
+                (click)="kepValasztoMegnyit(kepInput)"
+              >
+                <i class="bi bi-plus-lg"></i> Kép feltöltése
+              </button>
+            </div>
+
+            <!-- Rejtett fájlválasztó: a gombok nyitják meg -->
+            <input #kepInput type="file" accept="image/*" hidden (change)="kepKivalasztva(kepInput)" />
+
+            @if (kepHiba()) {
+              <p class="text-danger small mb-2">{{ kepHiba() }}</p>
+            }
+            @if (kepKuldes()) {
+              <p class="text-secondary small mb-2">Feltöltés folyamatban...</p>
+            }
+
+            @if (kepek.error()) {
+              <p class="text-danger small mb-0">Nem sikerült betölteni a képeket.</p>
+            } @else {
+              <div class="d-flex gap-2 overflow-auto pb-2">
+                @for (k of kepek.value(); track k.kep_id; let elso = $first) {
+                  <div class="position-relative flex-shrink-0 dash-kep">
+                    <img [src]="k.kep_url" alt="Látványosság képe" class="rounded-3 border d-block dash-kep-kicsi" />
+                    @if (elso) {
+                      <span class="badge text-bg-info position-absolute top-0 start-0 m-1">Borító</span>
+                    }
+                    <div class="d-flex gap-1 mt-1">
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary flex-fill"
+                        [disabled]="kepKuldes()"
+                        (click)="kepValasztoMegnyit(kepInput, k.kep_id)"
+                      >
+                        Csere
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-danger flex-fill"
+                        [disabled]="kepKuldes()"
+                        (click)="kepTorles(k)"
+                      >
+                        Törlés
+                      </button>
+                    </div>
+                  </div>
+                } @empty {
+                  <p class="text-secondary small mb-0">Még nincs feltöltött kép.</p>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 2.1 TERÜLETEK ================= -->
+      <div class="col-12 col-xl-6">
+        <div class="card sotet-kartya dash-kartya h-100">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="h5 fw-bold mb-0">Területek</h2>
+              <button
+                type="button"
+                class="btn btn-sm masodlagos-gomb"
+                [disabled]="!latvanyossagId()"
+                data-bs-toggle="modal"
+                data-bs-target="#teruletModal"
+                (click)="teruletSiker.set(null)"
+              >
+                <i class="bi bi-plus-lg"></i> Terület felvétele
+              </button>
+            </div>
+
+            @if (teruletSiker()) {
+              <div class="alert alert-success py-2">{{ teruletSiker() }}</div>
+            }
+
+            @if (teruletek.error()) {
+              <p class="text-danger">Nem sikerült betölteni a területeket.</p>
+            } @else {
+              <div class="table-responsive dash-gorgetheto-60">
+                <table class="table table-hover sotet-tabla align-middle mb-0">
+                  <thead class="sticky-top">
+                    <tr>
+                      <th>Megnevezés</th>
+                      <th>Leírás</th>
+                      <th>Alap ár</th>
+                      <th class="text-end">Módosítás</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (t of teruletek.value(); track t.terulet_id) {
+                      <tr>
+                        <td class="fw-semibold">{{ t.terulet_megnevezes }}</td>
+                        <td>
+                          <div class="text-truncate text-secondary dash-szuk-cella">{{ t.terulet_leiras }}</div>
+                        </td>
+                        <td class="text-nowrap">{{ t.terulet_ar | number: '1.0-0' }} Ft</td>
+                        <td class="text-end">
+                          <button
+                            type="button"
+                            class="btn btn-sm kek-gomb"
+                            data-bs-toggle="modal"
+                            data-bs-target="#teruletModal"
+                            (click)="teruletSzerkeszt(t)"
+                          >
+                            Módosítás
+                          </button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="4" class="text-center text-secondary py-4">Még nincs terület.</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 2.2 KEDVEZMÉNYEK ================= -->
+      <div class="col-12 col-xl-6">
+        <div class="card sotet-kartya dash-kartya h-100">
+          <div class="card-body">
+            <h2 class="h5 fw-bold mb-3">Kedvezmények</h2>
+
+            @if (kedvezmenyek.error()) {
+              <p class="text-danger">Nem sikerült betölteni a kedvezményeket.</p>
+            } @else {
+              <div class="table-responsive dash-gorgetheto-60">
+                <table class="table table-hover sotet-tabla align-middle mb-0">
+                  <thead class="sticky-top">
+                    <tr>
+                      <th>Kedvezmény típus</th>
+                      <th>Mérték</th>
+                      <th class="text-end">Módosítás</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (k of kedvezmenyek.value(); track k.kedvezmeny_id) {
+                      <tr>
+                        <td class="fw-semibold">{{ k.kedvezmeny_nev }}</td>
+                        <td>{{ k.kedvezmeny_merteke | number: '1.0-0' }} Ft</td>
+                        <td class="text-end">
+                          <button type="button" class="btn btn-sm kek-gomb" (click)="kedvezmenySzerkeszt(k)">
+                            Módosítás
+                          </button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="3" class="text-center text-secondary py-4">Még nincs kedvezmény.</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= NYITVATARTÁS + RENDKÍVÜLI ZÁRVA TARTÁS ================= -->
+      <div class="col-12">
+        <app-nyitvatartas-kezelo [latvanyossagId]="latvanyossagId()" />
+      </div>
+
+      <!-- ================= 3. DOLGOZÓK ================= -->
+      <div class="col-12">
+        <div class="card sotet-kartya dash-kartya">
+          <div class="card-body">
+            <h2 class="h5 fw-bold mb-3">Dolgozók</h2>
+
+            @if (siker_admin()) {
+              <div class="alert alert-success py-2">{{ siker_admin() }}</div>
+            }
+
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-sm-8 col-lg-5">
+                <input
+                  #keres
+                  type="search"
+                  class="form-control sotet-input"
+                  placeholder="Keresés név vagy email alapján..."
+                  (input)="kereses.set(keres.value)"
+                />
+              </div>
+            </div>
+
+            <div class="table-responsive munkatars-lista dash-gorgetheto-60">
+              <table class="table table-hover sotet-tabla align-middle mb-0">
+                <thead class="sticky-top">
+                  <tr>
+                    <th>Név</th>
+                    <th>Email</th>
+                    <th>Csatlakozás</th>
+                    <th class="text-end">Módosítás</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (i of szurtLista(); track i.beosztas_id) {
+                    <tr>
+                      <td class="fw-semibold">
+                        {{ i.vezeteknev }} {{ i.keresztnev }}
+                        @if (fuggoben.value().includes(i.felhasznalo_id)) {
+                          <span class="badge rounded-pill text-bg-warning ms-1" title="Még nem állította be a jelszavát">Függőben</span>
+                          <button type="button" class="btn btn-link btn-sm p-0 ms-1 link-kiemelt" (click)="meghivoUjra(i)">
+                            Meghívó újraküldése
+                          </button>
+                        }
+                      </td>
+                      <td class="text-secondary">{{ i.email }}</td>
+                      <td class="text-secondary">{{ i.csatlakozas_datum | date: 'yyyy.MM.dd.' }}</td>
+                      <td class="text-end">
+                        <button
+                          type="button"
+                          class="btn btn-sm sotet-gomb"
+                          data-bs-toggle="modal"
+                          data-bs-target="#adminModal"
+                          (click)="adminSzerkeszt(i)"
+                        >
+                          Módosítás
+                        </button>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4" class="text-center text-secondary py-4">Nincs találat.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="mt-3">
+              <button
+                type="button"
+                class="btn text-dark sotet-gomb px-4 py-2"
+                data-bs-toggle="modal"
+                data-bs-target="#adminModal"
+                (click)="siker_admin.set(null)"
+              >
+                <i class="bi bi-person-plus me-1"></i> Dolgozó felvétele
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= TERÜLET ABLAK ================= -->
+<div
+  id="teruletModal"
+  class="modal fade"
+  tabindex="-1"
+  aria-labelledby="teruletModalLabel"
+  aria-hidden="true"
+  (hidden.bs.modal)="teruletAlaphelyzet()"
+>
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content sotet-kartya text-light" [formRoot]="teruletForm">
+      <div class="modal-header">
+        <h1 class="modal-title fs-5" id="teruletModalLabel">
+          {{ szerkesztettTeruletId() === null ? 'Terület felvétele' : 'Terület módosítása' }}
+        </h1>
+        <button type="button" class="btn-close btn-close-white" aria-label="Bezárás" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="mb-3">
+          <label for="ter-nev" class="form-label">Megnevezés</label>
+          <input
+            id="ter-nev"
+            type="text"
+            class="form-control sotet-input"
+            [formField]="teruletForm.terulet_megnevezes"
+            [class.is-invalid]="teruletForm.terulet_megnevezes().invalid() && teruletForm.terulet_megnevezes().touched()"
+          />
+          <div class="invalid-feedback">Kötelező, legfeljebb 100 karakter.</div>
+        </div>
+
+        <div class="mb-3">
+          <label for="ter-leiras" class="form-label">Leírás</label>
+          <textarea
+            id="ter-leiras"
+            rows="4"
+            class="form-control sotet-input"
+            [formField]="teruletForm.terulet_leiras"
+            [class.is-invalid]="teruletForm.terulet_leiras().invalid() && teruletForm.terulet_leiras().touched()"
+          ></textarea>
+          <div class="invalid-feedback">Kötelező mező.</div>
+        </div>
+
+        <div>
+          <label for="ter-ar" class="form-label">Ár (Ft)</label>
+          <input
+            id="ter-ar"
+            type="number"
+            class="form-control sotet-input"
+            [formField]="teruletForm.terulet_ar"
+            [class.is-invalid]="teruletForm.terulet_ar().invalid() && teruletForm.terulet_ar().touched()"
+          />
+          <div class="invalid-feedback">Kötelező, nem lehet negatív.</div>
+        </div>
+
+        @if (teruletHiba()) {
+          <div class="alert alert-danger mt-3 mb-0" role="alert">{{ teruletHiba() }}</div>
+        }
+      </div>
+
+      <div class="modal-footer justify-content-between">
+        <div>
+          @if (szerkesztettTeruletId() !== null) {
+            <button type="button" class="btn btn-outline-danger" (click)="teruletTorles()">Törlés</button>
+          }
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn masodlagos-gomb-megse" data-bs-dismiss="modal">Mégse</button>
+          <button type="submit" class="btn masodlagos-gomb" [disabled]="!teruletForm().valid() || teruletForm().submitting()">
+            {{ szerkesztettTeruletId() === null ? 'Felvétel' : 'Mentés' }}
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ================= DOLGOZÓ ABLAK ================= -->
+<div
+  id="adminModal"
+  class="modal fade"
+  tabindex="-1"
+  aria-labelledby="adminModalLabel"
+  aria-hidden="true"
+  (hidden.bs.modal)="adminAlaphelyzet()"
+>
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content sotet-kartya text-light" [formRoot]="dolgozoForm">
+      <div class="modal-header">
+        <h1 class="modal-title fs-5" id="adminModalLabel">
+          {{ szerkesztettBeosztasId() === null ? 'Dolgozó felvétele' : 'Dolgozó módosítása' }}
+        </h1>
+        <button type="button" class="btn-close btn-close-white" aria-label="Bezárás" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        @if (betoltes_admin()) {
+          <p class="text-secondary small">Adatok betöltése...</p>
+        }
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="d-vezeteknev" class="form-label">Vezetéknév</label>
+            <input
+              id="d-vezeteknev"
+              type="text"
+              class="form-control sotet-input"
+              [formField]="dolgozoForm.vezeteknev"
+              [class.is-invalid]="dolgozoForm.vezeteknev().invalid() && dolgozoForm.vezeteknev().touched()"
+            />
+            <div class="invalid-feedback">Kötelező mező.</div>
+          </div>
+
+          <div class="col-md-6">
+            <label for="d-keresztnev" class="form-label">Keresztnév</label>
+            <input
+              id="d-keresztnev"
+              type="text"
+              class="form-control sotet-input"
+              [formField]="dolgozoForm.keresztnev"
+              [class.is-invalid]="dolgozoForm.keresztnev().invalid() && dolgozoForm.keresztnev().touched()"
+            />
+            <div class="invalid-feedback">Kötelező mező.</div>
+          </div>
+
+          <div class="col-md-6">
+            <label for="d-email" class="form-label">Email</label>
+            <input
+              id="d-email"
+              type="email"
+              class="form-control sotet-input"
+              [formField]="dolgozoForm.email"
+              [class.is-invalid]="dolgozoForm.email().invalid() && dolgozoForm.email().touched()"
+            />
+            <div class="invalid-feedback">Adj meg egy érvényes email címet.</div>
+          </div>
+
+          <div class="col-md-6">
+            @if (szerkesztettBeosztasId() === null) {
+              <div class="form-text mt-0">
+                Jelszót nem kell megadni: a dolgozó e-mailben meghívót kap, és ott állítja be a sajátját.
+              </div>
+            } @else {
+              <label for="d-jelszo" class="form-label">Új jelszó (nem kötelező)</label>
+              <input
+                id="d-jelszo"
+                type="password"
+                autocomplete="new-password"
+                class="form-control sotet-input"
+                [formField]="dolgozoForm.jelszo"
+                [class.is-invalid]="dolgozoForm.jelszo().invalid() && dolgozoForm.jelszo().touched()"
+              />
+              <div class="invalid-feedback">Legalább 6 karakter legyen.</div>
+            }
+          </div>
+
+          <div class="col-12">
+            <label for="d-lakcim" class="form-label">Lakcím</label>
+            <input
+              id="d-lakcim"
+              type="text"
+              class="form-control sotet-input"
+              [formField]="dolgozoForm.lakcim"
+              [class.is-invalid]="dolgozoForm.lakcim().invalid() && dolgozoForm.lakcim().touched()"
+            />
+            <div class="invalid-feedback">Kötelező mező.</div>
+          </div>
+        </div>
+
+        @if (hiba_admin()) {
+          <div class="alert alert-danger mt-3 mb-0" role="alert">{{ hiba_admin() }}</div>
+        }
+      </div>
+
+      <div class="modal-footer justify-content-between">
+        <div>
+          @if (szerkesztettBeosztasId() !== null) {
+            <button type="button" class="btn btn-outline-danger" (click)="adminTorles()">Törlés</button>
+          }
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn masodlagos-gomb-megse" data-bs-dismiss="modal">Mégse</button>
+          <button
+            type="submit"
+            class="btn masodlagos-gomb"
+            [disabled]="!dolgozoForm().valid() || dolgozoForm().submitting() || betoltes_admin()"
+          >
+            {{ szerkesztettBeosztasId() === null ? 'Felvétel' : 'Mentés' }}
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>

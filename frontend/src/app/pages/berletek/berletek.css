@@ -1,0 +1,106 @@
+.berlet-oldal {
+  min-height: 100vh;
+  color: var(--szoveg);
+}
+
+.oldal-cim {
+  text-align: center;
+  color: var(--szoveg);
+  font-weight: 700;
+  font-size: 1.8rem;
+  margin-bottom: 1.5rem;
+}
+
+.allapot-uzenet {
+  max-width: 420px;
+  margin: 3rem auto;
+  padding: 2rem;
+  text-align: center;
+  border-radius: 1rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+.allapot-uzenet.hiba { color: #b91c1c; }
+
+/* Szűrő */
+.szuro {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  
+}
+.szuro button {
+  padding: 0.4rem 1.1rem;
+  border: 0;
+  border-radius: 999px;
+background-color: var(--hatter);
+  color: var(--elsodleges);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  transition: all 0.15s ease;
+}
+.szuro button:hover { transform: translateY(-1px); }
+.szuro button.aktiv {
+  color: #fff;
+  background: linear-gradient(135deg, var(--elsodleges), var(--masodlagos));
+}
+
+/* Lista */
+.berlet-lista {
+  max-width: 480px;
+  margin: 0 auto;
+  display: grid;
+  gap: 1rem;
+}
+
+.berlet-kartya {
+  padding: 1.25rem;
+  text-align: center;
+  background: var(--hatter);
+  border-radius: 1.25rem;
+  border-left: 10px solid var(--elsodleges);
+  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.12);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.berlet-kartya:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 32px rgba(79, 70, 229, 0.2);
+}
+
+.allapot-badge {
+  display: inline-block;
+  padding: 0.25rem 0.9rem;
+  border-radius: 999px;
+
+  color: var(--elsodleges);
+  font-weight: 600;
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.datumok {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 0.9rem;
+}
+.datumok small {
+  display: block;
+  color: var(--halvany);
+  font-size: 0.75rem;
+}
+/* 0 = inaktív (sárga), 1 = aktív (zöld), 2 = lejárt (szürke) */
+.berlet-kartya[data-allapot='0'] { border-left-color: #f59e0b; }
+.berlet-kartya[data-allapot='0'] .allapot-badge { background: #fef3c7; color: #b45309; }
+
+.berlet-kartya[data-allapot='1'] { border-left-color: #16a34a; }
+.berlet-kartya[data-allapot='1'] .allapot-badge { background: #dcfce7; color: #15803d; }
+
+.berlet-kartya[data-allapot='2'] {
+  border-left-color: #94a3b8;
+  filter: grayscale(0.4);
+  opacity: 0.85;
+}
+.berlet-kartya[data-allapot='2'] .allapot-badge { background: #e2e8f0; color: #475569; }

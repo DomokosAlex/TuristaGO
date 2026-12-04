@@ -1,0 +1,154 @@
+<div class="container mt-3" style="max-width: 760px">
+  <h2 class="mb-3">Fizetés – #{{ rendeles_id() }} rendelés</h2>
+
+  @if (hiba(); as h) {
+    <div class="alert alert-danger">{{ h }}</div>
+  }
+
+  @if (kiserletek.isLoading() && !kiserletek.hasValue()) {
+    <div class="text-center my-4"><span class="spinner-border"></span></div>
+  } @else if (kiserletekHiba(); as h) {
+    <div class="alert alert-danger">{{ h }}</div>
+  } @else if (kiserletek.hasValue()) {
+
+    <!-- Order state + start button -->
+    <div class="card mb-3 sotet-kartya text-light">
+      <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          Rendelés állapota:
+          <strong>{{ rendelesAllapot() }}</strong>
+        </div>
+
+        @if (kifizetve()) {
+          <span class="badge text-bg-success fs-6">Kifizetve</span>
+        } @else if (torolt()) {
+          <span class="badge text-bg-danger fs-6">Törölve</span>
+        } @else {
+          <button class="btn masodlagos-gomb" [disabled]="inditasFolyamatban()" (click)="fizetesInditasa()">
+            @if (inditasFolyamatban()) {
+              <span class="spinner-border spinner-border-sm me-1"></span> Átirányítás a Barionra…
+            } @else if (nyitottKiserlet()) {
+              Fizetés folytatása
+            } @else {
+              Fizetés Barionnal
+            }
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (kifizetve()) {
+      <div class="alert alert-success">
+        A számlát és a bérlet QR-kódjait e-mailben küldtük.
+      </div>
+    }
+
+    <!-- Payment attempts -->
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h5 class="mb-0">Fizetési kísérletek</h5>
+      <button class="btn btn-sm masodlagos-gomb-megse" [disabled]="kiserletek.isLoading()" (click)="frissites()">
+        @if (kiserletek.isLoading()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+        Frissítés
+      </button>
+    </div>
+
+    @if (nyitottKiserlet()) {
+      <p class="small">Van folyamatban lévő fizetés – az állapot automatikusan frissül.</p>
+    }
+
+    @if (fizetesek().length === 0) {
+      <p>Még nem volt fizetési kísérlet.</p>
+    } @else {
+      <div class="d-flex flex-column gap-3">
+
+  @for (f of fizetesek(); track f.fizetes_id) {
+
+    <div class="card sotet-info-kartya">
+
+      <div class="card-body">
+
+        <!-- Fejléc -->
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+
+          <span class="fw-semibold">
+            Fizetés #{{ f.fizetes_id }}
+          </span>
+
+          <span class="badge text-bg-{{ felirat(f.statusz).szin }}">
+            {{ felirat(f.statusz).szoveg }}
+          </span>
+
+        </div>
+
+        <hr class="border-secondary">
+
+        <!-- Fizetési adatok -->
+        <div class="row g-3">
+
+          <div class="col-12 col-md-6">
+
+            <small class="text-secondary d-block">
+              Azonosító
+            </small>
+
+            <span class="small text-break">
+              {{ f.payment_request_id }}
+            </span>
+
+          </div>
+
+          <div class="col-12 col-md-6">
+
+            <small class="text-secondary d-block">
+              Időpont
+            </small>
+
+            <span>
+              {{ f.kiserlet_idopontja | date: 'yyyy.MM.dd. HH:mm' }}
+            </span>
+
+          </div>
+
+          <div class="col-12 col-md-6">
+
+            <small class="text-secondary d-block">
+              Összeg
+            </small>
+
+            <span class="fw-bold text-info">
+              {{ f.vegosszeg | number: '1.0-0' }} {{ f.penznem }}
+            </span>
+
+          </div>
+
+          <div class="col-12 col-md-6">
+
+            <small class="text-secondary d-block">
+              Számlaszám
+            </small>
+
+            <span>
+              {{ f.szamlaszam ?? '–' }}
+            </span>
+
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+  } @empty {
+
+    <div class="card sotet-lista-kartya">
+      <div class="card-body text-center text-secondary">
+        Még nincsenek fizetési előzményeid.
+      </div>
+    </div>
+
+  }
+
+</div>
+    }
+  }
+</div>

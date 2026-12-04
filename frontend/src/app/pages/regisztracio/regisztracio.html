@@ -1,0 +1,73 @@
+<div class="container d-flex align-items-center justify-content-center p-5">
+  <div class="card p-5 w-100 sotet-kartya" style="max-width: 680px">
+    <h1 class="h3 text-center mb-4 text-white fw-bold">Regisztráció</h1>
+
+    @if (hiba()) {
+    <div class="alert custom-alert mb-4" role="alert">{{ hiba() }}</div>
+    }
+    <form [formRoot]="urlap" (submit)="regisztracio()">
+      <div class="mb-3">
+        <label for="vezeteknev" class="form-label text-light">Vezetéknév</label>
+        <input id="vezeteknev" class="form-control sotet-input" [formField]="urlap.vezeteknev"
+          placeholder="Add meg a vezetékneved" />
+        @if (hibas('vezeteknev')) {
+        <div class="text-danger small mt-1">Kötelező mező.</div>
+        }
+      </div>
+
+      <div class="mb-3">
+        <label for="keresztnev" class="form-label text-light">Keresztnév</label>
+        <input id="keresztnev" class="form-control sotet-input" [formField]="urlap.keresztnev"
+          placeholder="Add meg a keresztneved" />
+        @if (hibas('keresztnev')) {
+        <div class="text-danger small mt-1">Kötelező mező.</div>
+        }
+      </div>
+
+      <div class="mb-3">
+        <label for="email" class="form-label text-light">E-mail cím</label>
+        <input id="email" type="email" class="form-control sotet-input" [formField]="urlap.email"
+          placeholder="pelda@email.hu" />
+        @if (hibas('email')) {
+        <div class="text-danger small mt-1">Adj meg egy érvényes e-mail címet.</div>
+        }
+      </div>
+
+      <div class="mb-3">
+        <label for="lakcim" class="form-label text-light">Lakcím</label>
+        <input id="lakcim" class="form-control sotet-input" [formField]="urlap.lakcim"
+          placeholder="Irányítószám, Város, Utca" />
+        @if (hibas('lakcim')) {
+        <div class="text-danger small mt-1">Kötelező mező.</div>
+        }
+      </div>
+
+      <div class="mb-3">
+        <label for="kedvezmeny" class="form-label text-light">Jegytípus (kedvezmény)</label>
+        <select id="kedvezmeny" class="form-select sotet-input" [formField]="urlap.preferalt_kedvezmeny">
+          @for (k of kedvezmenyek; track k) {
+          <option [value]="k" class="bg-dark text-light">{{ k }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="mb-4">
+        <label for="jelszo" class="form-label text-light">Jelszó</label>
+        <input id="jelszo" type="password" class="form-control sotet-input" [formField]="urlap.jelszo"
+          placeholder="••••••••" />
+        @if (hibas('jelszo')) {
+        <div class="text-danger small mt-1">Legalább 6 karakter.</div>
+        }
+      </div>
+
+      <button type="submit" class="btn sotet-gomb w-100 py-2 mb-3" [disabled]="kuldes()">
+        {{ kuldes() ? 'Küldés...' : 'Regisztrálok' }}
+      </button>
+    </form>
+
+    <div class="text-center mt-2">
+      <p class="mb-1 text-secondary">Már van fiókod? <a routerLink="/login" class="link-kiemelt">Lépj be</a></p>
+      <p class="mb-0"><a routerLink="/" class="link-vissza">Vissza a főoldalra</a></p>
+    </div>
+  </div>
+</div>

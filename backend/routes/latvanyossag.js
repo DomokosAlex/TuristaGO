@@ -3,15 +3,15 @@
 //
 //  LÁTVÁNYOSSÁG
 //  GET    /api/latvanyossag       mindenki (nem kell belépni)
-//  GET    /api/latvanyossag/:id   bejelentkezett turista
+//  GET    /api/latvanyossag/:id   mindenki (nem kell belépni)
 //  POST   /api/latvanyossag       csak fo_admin
 //  PUT    /api/latvanyossag/:id   fo_admin, ill. a SAJÁT látványosságánál a latvanyossag_admin
-//  DELETE /api/latvanyossag/:id   csak fo_admin
+//  DELETE /api/latvanyossag/:id   csak fo_admin (a képei a Cloudinaryból is törlődnek)
 //
 //  A LÁTVÁNYOSSÁG ADATAI  (GET: mindenki; POST / PUT / DELETE: csak a SAJÁT
 //  látványosságánál aktív beosztással rendelkező latvanyossag_admin)
 //    /api/latvanyossag/:id/teruletek[/:teruletId]          latvanyossag_terulet
-//    /api/latvanyossag/:id/kepek[/:kepId]                  latvanyossag_kep
+//    /api/latvanyossag/:id/kepek[/:kepId]                  latvanyossag_kep  (Cloudinary galéria)
 //    /api/latvanyossag/:id/kedvezmenyek[/:kedvezmenyId]    kedvezmenytipus
 //    /api/latvanyossag/:id/nyitvatartas[/:nyitvatartasId]  nyitvatartas
 //    /api/latvanyossag/:id/zarva-tartas[/:zarvatartasId]   zarva_tartas
@@ -24,56 +24,15 @@
 //          nyilvános végpontnál az auth és az authorize kimarad.
 // =====================================================================
 const express = require("express");
-const pool = require("../db");
+const pool = require("../config/db");
 const auth = require("../middleware/auth");
 const authorize = require("../middleware/authorize");
+const { kepFeltolto } = require("../middleware/kepFeltolto");
 const { hibaValasz } = require("../utils/hiba");
+const { KEDVEZMENYEK, NAPOK, joId, szoveg, nemNegativ, ido, datum,  } = require("../utils/ellenorzes");
+const { latvanyossagKepFeltoltes, kepTorles, TIPUS } = require("../services/cloudinary");
 
 const router = express.Router();
-
-const KEDVEZMENYEK = ["Felnőtt", "Diák", "Szociális"];
-const NAPOK = ["Hétfő", "Kedd", "Szerda", "Csütörtök", "Péntek", "Szombat", "Vasárnap"];
-
-// ---------------------------------------------------------------------
-//  Segédfüggvények
-// ---------------------------------------------------------------------
-
-function joId(ertek) {
-  return Number.isInteger(Number(ertek)) && Number(ertek) > 0;
-}
-
-// Nem üres szöveg, legfeljebb max karakter → a levágott szöveg, különben null
-function szoveg(ertek, max) {
-  if (typeof ertek !== "string" || !ertek.trim() || ertek.trim().length > max) return null;
-  return ertek.trim();
-}
-
-// Nem negatív szám → szám, különben null
-function nemNegativ(ertek) {
-  const szam = Number(ertek);
-  return ertek !== "" && ertek !== null && Number.isFinite(szam) && szam >= 0 ? szam : null;
-}
-
-// "09:00" vagy "09:00:00" → "09:00:00", különben null
-function ido(ertek) {
-  if (typeof ertek !== "string") return null;
-  const reszek = ertek.split(":");
-  if (reszek.length < 2 || reszek.length > 3) return null;
-  for (const resz of reszek) {
-    if (resz.length !== 2) return null;
-    for (const karakter of resz) if (karakter < "0" || karakter > "9") return null;
-  }
-  const [ora, perc, mp = 0] = reszek.map(Number);
-  if (ora > 23 || perc > 59 || mp > 59) return null;
-  return reszek.length === 2 ? `${ertek}:00` : ertek;
-}
-
-// Dátum szöveg (pl. "2026-12-24 08:00") → Date, különben null
-function datum(ertek) {
-  if (typeof ertek !== "string" || !ertek.trim()) return null;
-  const d = new Date(ertek);
-  return isNaN(d) ? null : d;
-}
 
 // ---------------------------------------------------------------------
 //  Jogosultság: a bejelentkezett latvanyossag_admin a :id látványosság
@@ -118,38 +77,165 @@ async function letezoLatvanyossag(req, res, next) {
 
 // ---------- LISTA (nyilvános) ----------
 router.get("/", async (req, res) => {
-  const [sorok] = await pool.query("SELECT * FROM latvanyossag");
-  res.json(sorok);
+  try {
+    const [sorok] = await pool.query("SELECT * FROM latvanyossag ORDER BY megnevezes");
+    res.json(sorok);
+  } catch (err) {
+    hibaValasz(res, err);
+  }
 });
 
-// ---------- EGY LÁTVÁNYOSSÁG ----------
-router.get("/:id",  auth, async (req, res) => {
-  const [sorok] = await pool.query("SELECT * FROM latvanyossag WHERE latvanyossag_id = ?", [
-    req.params.id,
-  ]);
-  if (!sorok.length) return res.status(404).json({ error: "Nincs ilyen látványosság" });
-  res.json(sorok[0]);
+
+// ---------- BORÍTÓKÉPEK (nyilvános) ----------
+// Minden látványossághoz 1 borítókép: a legelőször feltöltött (legkisebb kep_id).
+// Ha egy látványosságnak nincs képe, a kep_url null.
+// Válasz: [{ latvanyossag_id, kep_url }, ...]
+// ---------- BORÍTÓKÉPEK (nyilvános) ----------
+// Minden látványossághoz 1 borítókép: a legelőször feltöltött (legkisebb kep_id).
+// Ha egy látványosságnak nincs képe, a kep_id és a kep_url null.
+// Válasz: [{ latvanyossag_id, kep_id, kep_url }, ...]
+router.get("/boritok", async (req, res) => {
+  try {
+    const [sorok] = await pool.query(
+      `SELECT l.latvanyossag_id, k.kep_id, k.kep_url
+         FROM latvanyossag l
+         LEFT JOIN latvanyossag_kep k
+           ON k.kep_id = (SELECT MIN(k2.kep_id)
+                            FROM latvanyossag_kep k2
+                           WHERE k2.latvanyossag_id = l.latvanyossag_id)
+        ORDER BY l.megnevezes`
+    );
+    res.json(sorok);
+  } catch (err) {
+    hibaValasz(res, err);
+  }
+});
+
+
+router.get('/latvany_adatok', async (req, res) => {
+  try {
+    const [sorok] = await pool.query(
+      `SELECT l.*,
+              k.kep_id, k.kep_url
+         FROM latvanyossag l
+         LEFT JOIN latvanyossag_kep k
+           ON k.kep_id = (SELECT MIN(k2.kep_id)
+                            FROM latvanyossag_kep k2
+                           WHERE k2.latvanyossag_id = l.latvanyossag_id)
+        ORDER BY l.megnevezes`
+    );
+    res.json(sorok);
+  } catch (err) {
+    hibaValasz(res, err);
+  }
+});
+
+
+ 
+
+
+
+
+
+// ---------- SAJÁT LÁTVÁNYOSSÁG (latvanyossag_admin) ----------
+router.get("/sajat", auth, authorize("latvanyossag_admin"), async (req, res) => {
+  try {
+    const [sorok] = await pool.query(
+      `SELECT l.*, k.kep_id, k.kep_url
+         FROM latvanyossag l
+         JOIN beosztas b ON b.latvanyossag_id = l.latvanyossag_id
+         LEFT JOIN latvanyossag_kep k  ON k.kep_id = (SELECT MIN(k2.kep_id)
+                            FROM latvanyossag_kep k2
+                           WHERE k2.latvanyossag_id = l.latvanyossag_id)
+        WHERE b.felhasznalo_id = ? AND b.kilepett_datum IS NULL
+        LIMIT 1;
+`,
+      [req.user.id] // a tokenből, nem a klienstől
+    );
+    if (!sorok.length) return res.status(404).json({ error: "Nincs aktív látványosság beosztásod" });
+    res.json(sorok[0]);
+  } catch (err) {
+    hibaValasz(res, err);
+  }
+});
+
+
+// ---------- EGY LÁTVÁNYOSSÁG (nyilvános) ----------
+router.get("/:id", async (req, res) => {
+  try {
+    if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
+
+    const [sorok] = await pool.query("SELECT * FROM latvanyossag WHERE latvanyossag_id = ?", [req.params.id]);
+    if (!sorok.length) return res.status(404).json({ error: "Nincs ilyen látványosság" });
+    res.json(sorok[0]);
+  } catch (err) {
+    hibaValasz(res, err);
+  }
 });
 
 // ---------- ÚJ (csak fo_admin) ----------
+// Body: { megnevezes, tartozkodasi_cim, leiras }
+/*
 router.post("/", auth, authorize("fo_admin"), async (req, res) => {
+  try {
+    const { megnevezes, tartozkodasi_cim, leiras } = req.body || {};
+    if (!megnevezes || !tartozkodasi_cim || !leiras) {
+      return res.status(400).json({ error: "Hiányzó mezők" });
+    }
+
+    const [eredmeny] = await pool.query(
+      "INSERT INTO latvanyossag (megnevezes, tartozkodasi_cim, leiras) VALUES (?, ?, ?)",
+      [megnevezes, tartozkodasi_cim, leiras]
+    );
+    res.status(201).json({ id: eredmeny.insertId });
+  } catch (err) {
+    hibaValasz(res, err);
+  }
+});
+*/
+
+  router.post("/", auth, authorize("fo_admin"), async (req, res) => {
   const { megnevezes, tartozkodasi_cim, leiras } = req.body || {};
   if (!megnevezes || !tartozkodasi_cim || !leiras) {
     return res.status(400).json({ error: "Hiányzó mezők" });
   }
 
-  const [eredmeny] = await pool.query(
-    "INSERT INTO latvanyossag (megnevezes, tartozkodasi_cim, leiras) VALUES (?, ?, ?)",
-    [megnevezes, tartozkodasi_cim, leiras]
-  );
-  res.status(201).json({ id: eredmeny.insertId });
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const [latvEredmeny] = await conn.query(
+      "INSERT INTO latvanyossag (megnevezes, tartozkodasi_cim, leiras) VALUES (?, ?, ?)",
+      [megnevezes, tartozkodasi_cim, leiras]
+    );
+    const latvanyossagId = latvEredmeny.insertId;
+
+    // Alapkép: a kep_url a DEFAULT értéket kapja, a kep_public_id NULL marad
+    const [kepEredmeny] = await conn.query(
+      "INSERT INTO latvanyossag_kep (latvanyossag_id) VALUES (?)",
+      [latvanyossagId]
+    );
+
+    await conn.commit();
+    res.status(201).json({ id: latvanyossagId, kep_id: kepEredmeny.insertId });
+  } catch (err) {
+    try { await conn.rollback(); } catch (_) {}
+    hibaValasz(res, err);
+  } finally {
+    conn.release();
+  }
 });
 
+
+
 // ---------- MÓDOSÍTÁS (fo_admin bármelyiket, latvanyossag_admin csak a sajátját) ----------
+// Body: { megnevezes, tartozkodasi_cim, leiras }   (a képek: /:id/kepek)
 router.put("/:id", auth, authorize("fo_admin", "latvanyossag_admin"),
   (req, res, next) => (req.user.szerepkor === "fo_admin" ? next() : sajatLatvanyossag(req, res, next)),
   async (req, res) => {
     try {
+      if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
+
       const { megnevezes, tartozkodasi_cim, leiras } = req.body || {};
       if (!megnevezes || !tartozkodasi_cim || !leiras) {
         return res.status(400).json({ error: "Hiányzó mezők" });
@@ -165,15 +251,29 @@ router.put("/:id", auth, authorize("fo_admin", "latvanyossag_admin"),
     } catch (err) {
       hibaValasz(res, err);
     }
-});
+  });
 
 // ---------- TÖRLÉS (csak fo_admin) ----------
+// A területek, képek, nyitvatartás stb. az adatbázisban kaszkádolva törlődnek;
+// a képeket a Cloudinaryból mi töröljük (a törlés UTÁN, hogy hiba esetén ne vesszenek el).
+// Ha már van rá beolvasási napló / rendelés, nem törölhető (FK → 409).
 router.delete("/:id", auth, authorize("fo_admin"), async (req, res) => {
-  const [eredmeny] = await pool.query("DELETE FROM latvanyossag WHERE latvanyossag_id = ?", [
-    req.params.id,
-  ]);
-  if (eredmeny.affectedRows === 0) return res.status(404).json({ error: "Nincs ilyen látványosság" });
-  res.json({ message: "Törölve" });
+  try {
+    if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
+
+    const [kepek] = await pool.query(
+      "SELECT kep_public_id FROM latvanyossag_kep WHERE latvanyossag_id = ? AND kep_public_id IS NOT NULL",
+      [req.params.id]
+    );
+
+    const [eredmeny] = await pool.query("DELETE FROM latvanyossag WHERE latvanyossag_id = ?", [req.params.id]);
+    if (eredmeny.affectedRows === 0) return res.status(404).json({ error: "Nincs ilyen látványosság" });
+
+    for (const k of kepek) await kepTorles(k.kep_public_id, TIPUS.NYILVANOS);
+    res.json({ message: "Törölve", torolt_kepek: kepek.length });
+  } catch (err) {
+    hibaValasz(res, err);
+  }
 });
 
 // =====================================================================
@@ -254,14 +354,24 @@ router.delete("/:id/teruletek/:teruletId", sajatAdmin, async (req, res) => {
 });
 
 // =====================================================================
-//  KÉPEK  (latvanyossag_kep)
-//  Body: { kep_url }
+//  KÉPEK  (latvanyossag_kep) – galéria a Cloudinaryn
+//
+//  A látványosság minden képe a latvanyossag_kep táblában van (egy sor = egy kép),
+//  a fájl pedig a Cloudinaryn: turistago/latvanyossagok/<latvanyossag_id>/
+//  A képek nyilvánosak, a kep_url közvetlenül megjeleníthető link (max 500×500).
+//
+//  POST / PUT:  multipart/form-data, a kép a "kep" mezőben (kötelező)
+//  PUT:         a régi kép helyére új kerül (a régi a Cloudinaryból törlődik)
+//  DELETE:      a sor és a Cloudinarys fájl is törlődik
+//  A kep_public_id nem megy ki a frontendnek.
 // =====================================================================
+
+const KEP_MEZOK = "kep_id, latvanyossag_id, kep_url";
 
 router.get("/:id/kepek", letezoLatvanyossag, async (req, res) => {
   try {
     const [sorok] = await pool.query(
-      "SELECT * FROM latvanyossag_kep WHERE latvanyossag_id = ? ORDER BY kep_id",
+      `SELECT ${KEP_MEZOK} FROM latvanyossag_kep WHERE latvanyossag_id = ? ORDER BY kep_id`,
       [req.params.id]
     );
     res.json(sorok);
@@ -270,34 +380,51 @@ router.get("/:id/kepek", letezoLatvanyossag, async (req, res) => {
   }
 });
 
-router.post("/:id/kepek", sajatAdmin, async (req, res) => {
+router.post("/:id/kepek", sajatAdmin, kepFeltolto.single("kep"), async (req, res) => {
+  let uj = null;
   try {
-    const url = szoveg((req.body || {}).kep_url, 255);
-    if (!url) return res.status(400).json({ error: "Hiányzó vagy túl hosszú kep_url (≤ 255 karakter)" });
+    if (!req.file) return res.status(400).json({ error: 'Hiányzó kép: multipart/form-data, a fájl a "kep" mezőben' });
+
+    uj = await latvanyossagKepFeltoltes(req.file.buffer, req.params.id);
 
     const [eredmeny] = await pool.query(
-      "INSERT INTO latvanyossag_kep (latvanyossag_id, kep_url) VALUES (?, ?)",
-      [req.params.id, url]
+      "INSERT INTO latvanyossag_kep (latvanyossag_id, kep_url, kep_public_id) VALUES (?, ?, ?)",
+      [req.params.id, uj.url, uj.publicId]
     );
-    res.status(201).json({ kep_id: eredmeny.insertId });
+    res.status(201).json({ kep_id: eredmeny.insertId, kep_url: uj.url });
   } catch (err) {
+    if (uj) await kepTorles(uj.publicId, TIPUS.NYILVANOS); // ne maradjon árva fájl
     hibaValasz(res, err);
   }
 });
 
-router.put("/:id/kepek/:kepId", sajatAdmin, async (req, res) => {
+
+
+router.put("/:id/kepek/:kepId", sajatAdmin, kepFeltolto.single("kep"), async (req, res) => {
+  let uj = null;
+  let mentve = false;
   try {
     if (!joId(req.params.kepId)) return res.status(400).json({ error: "Hibás kép azonosító" });
-    const url = szoveg((req.body || {}).kep_url, 255);
-    if (!url) return res.status(400).json({ error: "Hiányzó vagy túl hosszú kep_url (≤ 255 karakter)" });
+    if (!req.file) return res.status(400).json({ error: 'Hiányzó kép: multipart/form-data, a fájl a "kep" mezőben' });
 
-    const [eredmeny] = await pool.query(
-      "UPDATE latvanyossag_kep SET kep_url = ? WHERE kep_id = ? AND latvanyossag_id = ?",
-      [url, req.params.kepId, req.params.id]
+    const [regi] = await pool.query(
+      "SELECT kep_public_id FROM latvanyossag_kep WHERE kep_id = ? AND latvanyossag_id = ?",
+      [req.params.kepId, req.params.id]
     );
-    if (!eredmeny.affectedRows) return res.status(404).json({ error: "Nincs ilyen kép" });
-    res.json({ message: "Módosítva" });
+    if (!regi.length) return res.status(404).json({ error: "Nincs ilyen kép" });
+
+    uj = await latvanyossagKepFeltoltes(req.file.buffer, req.params.id);
+
+    await pool.query(
+      "UPDATE latvanyossag_kep SET kep_url = ?, kep_public_id = ? WHERE kep_id = ? AND latvanyossag_id = ?",
+      [uj.url, uj.publicId, req.params.kepId, req.params.id]
+    );
+    mentve = true;
+
+    await kepTorles(regi[0].kep_public_id, TIPUS.NYILVANOS);
+    res.json({ message: "Módosítva", kep_id: Number(req.params.kepId), kep_url: uj.url });
   } catch (err) {
+    if (uj && !mentve) await kepTorles(uj.publicId, TIPUS.NYILVANOS);
     hibaValasz(res, err);
   }
 });
@@ -306,11 +433,17 @@ router.delete("/:id/kepek/:kepId", sajatAdmin, async (req, res) => {
   try {
     if (!joId(req.params.kepId)) return res.status(400).json({ error: "Hibás kép azonosító" });
 
-    const [eredmeny] = await pool.query(
-      "DELETE FROM latvanyossag_kep WHERE kep_id = ? AND latvanyossag_id = ?",
+    const [regi] = await pool.query(
+      "SELECT kep_public_id FROM latvanyossag_kep WHERE kep_id = ? AND latvanyossag_id = ?",
       [req.params.kepId, req.params.id]
     );
-    if (!eredmeny.affectedRows) return res.status(404).json({ error: "Nincs ilyen kép" });
+    if (!regi.length) return res.status(404).json({ error: "Nincs ilyen kép" });
+
+    await pool.query("DELETE FROM latvanyossag_kep WHERE kep_id = ? AND latvanyossag_id = ?", [
+      req.params.kepId,
+      req.params.id,
+    ]);
+    await kepTorles(regi[0].kep_public_id, TIPUS.NYILVANOS);
     res.json({ message: "Törölve" });
   } catch (err) {
     hibaValasz(res, err);
@@ -554,4 +687,51 @@ router.delete("/:id/zarva-tartas/:zarvatartasId", sajatAdmin, async (req, res) =
   }
 });
 
+// ---------- FELTÉTEL / LEVÉTEL (fo_admin bármelyiket, latvanyossag_admin csak a sajátját) ----------
+// Body: { megjelenhet: true | false, megjelenes_kezdete?: "2026-12-01 09:00" }
+// Feltételkor: megjelenhet = 1, a megjelenes_kezdete a megadott időpont, vagy ha nincs, MOST.
+// Levételkor:  megjelenhet = 0, a dátum megmarad. NEM törlés!
+router.put("/:id/megjelenes", auth, authorize("fo_admin", "latvanyossag_admin"),
+  (req, res, next) => (req.user.szerepkor === "fo_admin" ? next() : sajatLatvanyossag(req, res, next)),
+  async (req, res) => {
+    try {
+      if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
+
+      const { megjelenhet, megjelenes_kezdete } = req.body || {};
+      if (typeof megjelenhet !== "boolean") {
+        return res.status(400).json({ error: "A megjelenhet értéke true vagy false legyen" });
+      }
+
+      let eredmeny;
+      if (megjelenhet) {
+        let kezdet = null;
+        if (megjelenes_kezdete) {
+          kezdet = datum(megjelenes_kezdete);
+          if (!kezdet) return res.status(400).json({ error: "Hibás megjelenes_kezdete (pl. 2026-12-01 09:00)" });
+        }
+        [eredmeny] = await pool.query(
+          `UPDATE latvanyossag SET megjelenhet = 1, megjelenes_kezdete = COALESCE(?, NOW())
+            WHERE latvanyossag_id = ?`,
+          [kezdet, req.params.id]
+        );
+      } else {
+        [eredmeny] = await pool.query(
+          "UPDATE latvanyossag SET megjelenhet = 0 WHERE latvanyossag_id = ?",
+          [req.params.id]
+        );
+      }
+      if (!eredmeny.affectedRows) return res.status(404).json({ error: "Nincs ilyen látványosság" });
+
+      const [sorok] = await pool.query(
+        "SELECT megjelenhet, megjelenes_kezdete FROM latvanyossag WHERE latvanyossag_id = ?",
+        [req.params.id]
+      );
+      res.json({
+        message: megjelenhet ? "A látványosság feltéve" : "A látványosság levéve",
+        ...sorok[0],
+      });
+    } catch (err) {
+      hibaValasz(res, err);
+    }
+  });
 module.exports = router;

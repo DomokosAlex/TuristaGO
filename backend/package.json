@@ -1,25 +1,38 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "TuristaGo backend – Express 5 + MySQL + JWT + RBAC",
+  "description": "TuristaGo backend – Express 5 + MySQL + JWT + RBAC + Barion + Brevo (SMTP) + Cloudinary",
   "main": "index.js",
   "scripts": {
     "dev": "nodemon index.js",
-    "start": "node index.js"
+    "start": "node index.js",
+    "teszt:regisztracio-mail": "node teszt/regisztracio-mail.js",
+    "teszt:vasarlas-mail": "node teszt/vasarlas-mail.js",
+    "teszt:qr-mail": "node teszt/qr-mail.js",
+    "teszt:sablonok": "node teszt/sablon-elonezet.js",
+    "teszt:meghivo-mail": "node teszt/meghivo-mail.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
-  "devDependencies": {
-    "nodemon": "^3.1.14"
-  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.11.0",
+    "cors": "^2.8.6",
     "dotenv": "^18.0.9",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.2",
     "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
     "mysql2": "^3.24.6",
-    "save-dev": "^0.0.1-security"
+    "nodemailer": "^10.3.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }

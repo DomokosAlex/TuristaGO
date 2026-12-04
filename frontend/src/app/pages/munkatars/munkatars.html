@@ -1,0 +1,275 @@
+
+<!-- ================= DOLGOZÓK ================= -->
+
+@if (http.munkatarsak.isLoading()) {
+  <div class="sotet-kartya panel text-center">
+    <div class="spinner-border text-info" role="status"></div>
+    <p class="halvany mt-3 mb-0">Betöltés...</p>
+  </div>
+} @else if (http.munkatarsak.error()) {
+  <div class="sotet-kartya panel">
+    <div class="jelzes hiba mb-0">
+      Nem sikerült betölteni a munkatársakat.
+    </div>
+  </div>
+} @else {
+  <div class="sotet-kartya panel">
+
+    <div class="panel-fej d-flex justify-content-between align-items-center mb-3">
+      <h2 class="h5 mb-0">Dolgozók</h2>
+
+      <button
+        type="button"
+        class="btn btn-sm kek-gomb"
+        data-bs-toggle="modal"
+        data-bs-target="#adminModal"
+        (click)="adminMegnyit()">
+        + Admin hozzáadása
+      </button>
+    </div>
+
+    @if (uzenet()) {
+      <div class="jelzes info d-flex justify-content-between align-items-center gap-2 mb-3">
+        <span>{{ uzenet() }}</span>
+        <button
+          type="button"
+          class="btn-close"
+          aria-label="Bezárás"
+          (click)="uzenet.set(null)">
+        </button>
+      </div>
+    }
+
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-sm-4">
+        <select
+          #kat
+          class="form-select sotet-input"
+          (change)="kategoria.set(kat.value)">
+          <option value="mind">Mind</option>
+          <option value="dolgozo">Dolgozó</option>
+          <option value="latvanyossag_admin">Admin</option>
+        </select>
+      </div>
+
+      <div class="col-12 col-sm-8">
+        <input
+          #ker
+          type="search"
+          class="form-control sotet-input"
+          placeholder="Keresés név vagy látványosság alapján..."
+          (input)="kereses.set(ker.value)" />
+      </div>
+    </div>
+
+    <div class="table-responsive tabla-gorgeto">
+      <table class="table sotet-tabla table-hover align-middle mb-0">
+        <thead class="sticky-top">
+          <tr>
+            <th>Szerepkör</th>
+            <th>Munkatárs</th>
+            <th>Látványosság</th>
+            <th class="text-end">Módosítás</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (i of szurtLista(); track i.beosztas_id) {
+            <tr>
+              <td>
+                <span class="badge rounded-pill sotet-kartya">
+                  {{ i.szerepkor }}
+                </span>
+              </td>
+
+              <td>
+                <div class="fw-semibold">
+                  {{ i.vezeteknev }} {{ i.keresztnev }}
+                </div>
+
+                @if (fuggoben.value().includes(i.felhasznalo_id)) {
+                  <span class="badge rounded-pill text-bg-warning">
+                    Függőben
+                  </span>
+
+                  <button
+                    type="button"
+                    class="btn btn-link btn-sm p-0 ms-1 link-kiemelt"
+                    (click)="meghivoUjra(i.felhasznalo_id)">
+                    Meghívó újraküldése
+                  </button>
+                }
+              </td>
+
+              <td class="small halvany">
+                {{ i.latvanyossag }}
+              </td>
+
+              <td class="text-end">
+                <button
+                  type="button"
+                  class="btn btn-sm sotet-gomb"
+                  data-bs-toggle="modal"
+                  data-bs-target="#adminModal"
+                  (click)="adminSzerkeszt(i)">
+                  Módosítás
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="text-center halvany py-4">
+                Nincs találat.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}
+
+
+<!-- ================= BOOTSTRAP MODAL ================= -->
+
+<div
+  class="modal "
+  id="adminModal"
+  tabindex="-1"
+  aria-labelledby="adminModalLabel"
+  aria-hidden="true">
+
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-sotet">
+
+           <form [formRoot]="urlap">
+
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="adminModalLabel">
+            {{ adminModal() === 'uj'
+              ? 'Admin hozzáadása'
+              : 'Munkatárs módosítása' }}
+          </h2>
+
+          <button
+            #bezar
+            type="button"
+            class="btn-close"
+            data-bs-dismiss="modal"
+            aria-label="Bezárás">
+          </button>
+        </div>
+
+        <div class="modal-body">
+
+          <div class="row g-3">
+
+            <div class="col-md-6">
+              <input
+                class="form-control sotet-input"
+                [formField]="urlap.vezeteknev"
+                [class.is-invalid]="urlap.vezeteknev().invalid() && urlap.vezeteknev().touched()"
+                placeholder="Vezetéknév" />
+            </div>
+
+            <div class="col-md-6">
+              <input
+                class="form-control sotet-input"
+                [formField]="urlap.keresztnev"
+                [class.is-invalid]="urlap.keresztnev().invalid() && urlap.keresztnev().touched()"
+                placeholder="Keresztnév" />
+            </div>
+
+            <div class="col-md-6">
+              <input
+                class="form-control sotet-input"
+                type="email"
+                [formField]="urlap.email"
+                [class.is-invalid]="urlap.email().invalid() && urlap.email().touched()"
+                placeholder="Email" />
+            </div>
+
+            @if (adminModal() === 'uj') {
+              <div class="col-md-6">
+                <div class="form-text halvany">
+                  Az admin e-mailben meghívót kap, ahol beállíthatja a jelszavát.
+                </div>
+              </div>
+            } @else {
+              <div class="col-md-6">
+                <input
+                  class="form-control sotet-input"
+                  type="password"
+                  [formField]="urlap.jelszo"
+                  [class.is-invalid]="urlap.jelszo().invalid() && urlap.jelszo().touched()"
+                  placeholder="Új jelszó (nem kötelező)" />
+              </div>
+            }
+
+            <div class="col-12">
+              <input
+                class="form-control sotet-input"
+                [formField]="urlap.lakcim"
+                [class.is-invalid]="urlap.lakcim().invalid() && urlap.lakcim().touched()"
+                placeholder="Lakcím" />
+            </div>
+
+            <div class="col-12">
+              <select
+                class="form-select sotet-input"
+                [formField]="urlap.latvanyossag_id"
+                [class.is-invalid]="urlap.latvanyossag_id().invalid() && urlap.latvanyossag_id().touched()">
+
+                <option value="" disabled>
+                  Válassz látványosságot...
+                </option>
+
+                @for (l of latvanyosagok.value() ?? []; track l.latvanyossag_id) {
+                  <option [value]="l.latvanyossag_id">
+                    {{ l.megnevezes }}
+                  </option>
+                }
+              </select>
+            </div>
+
+          </div>
+           @if (hiba_admin()) {
+            <div class="jelzes hiba mt-3 mb-0">
+              {{ hiba_admin() }}
+            </div>
+          }
+
+        </div>
+
+        <div class="modal-footer justify-content-between">
+
+          @if (adminModal() === 'szerkeszt') {
+            <button
+              type="button"
+              class="btn btn-outline-danger"
+              (click)="adminTorles()">
+              Törlés
+            </button>
+          }
+
+          <div class="ms-auto d-flex gap-2">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal">
+              Mégsem
+            </button>
+
+            <button
+              class="btn btn-primary"
+              type="submit"
+              [disabled]="!urlap().valid() || urlap().submitting()">
+              {{ adminModal() === 'uj' ? 'Felvétel' : 'Mentés' }}
+            </button>
+          </div>
+
+        </div>
+        </form>
+    </div>
+  </div>
+</div>

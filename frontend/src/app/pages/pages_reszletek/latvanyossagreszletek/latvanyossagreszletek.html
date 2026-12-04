@@ -1,0 +1,219 @@
+<div class="container py-4">
+  <a routerLink="/latvanyossag" class="btn masodlagos-gomb mb-3">← Vissza a látványosságokhoz</a>
+
+  @if (adat.isLoading()) {
+  <p class="text-center">Betöltés...</p>
+  } @else if (adat.error()) {
+  <div class="alert alert-danger" role="alert">{{ hiba() }}</div>
+  } @else if (adat.value(); as l) {
+  <!-- Fejléc -->
+  <h1 class="mb-1">{{ l.megnevezes }}</h1>
+  <p class="mb-4">{{ l.tartozkodasi_cim }}</p>
+
+  <!-- Képek -->
+  @if (carouselKepek().length === 1) {
+  <!-- Egy kép: csak maga a kép -->
+  <img [src]="carouselKepek()[0].kep_url" alt="Borítókép" class="card-img-top dash-boritokep" />
+  } @else if (carouselKepek().length > 1) {
+  <div class="kc mb-3" (mouseenter)="carouselSzunetel(true)" (mouseleave)="carouselSzunetel(false)">
+    <div class="kc-szinpad">
+      @for (k of carouselKepek(); track k.kep_id; let i = $index) {
+      <div class="kc-slide" [class.kc-kozep]="carouselPoz(i) === 0" [class.kc-bal]="carouselPoz(i) === -1"
+        [class.kc-jobb]="carouselPoz(i) === 1" [class.kc-rejtett]="carouselPoz(i) > 1 || carouselPoz(i) < -1"
+        (click)="carouselSzelsoKattintas(i)">
+        <img [src]="k.kep_url" [alt]="'Kép ' + (i + 1)" draggable="false" />
+      </div>
+      }
+    </div>
+
+    <button type="button" class="kc-nyil kc-nyil-bal" aria-label="Előző" (click)="carouselElozo()">
+      <i class="bi bi-arrow-left"></i>
+    </button>
+    <button type="button" class="kc-nyil kc-nyil-jobb" aria-label="Következő" (click)="carouselKovetkezo()">
+      <i class="bi bi-arrow-right"></i>
+    </button>
+
+    <div class="kc-pontok">
+      @for (k of carouselKepek(); track k.kep_id; let i = $index) {
+      <button type="button" class="kc-pont" [class.aktiv]="i === carouselKozep()" [attr.aria-label]="i + 1 + '. kép'"
+        (click)="carouselUgras(i)"></button>
+      }
+    </div>
+  </div>
+  }
+
+
+  @else {
+  <p class="text-secondary">Betöltés...</p>
+  }
+
+
+  <!-- Leírás -->
+  <p class="leiras mb-4">{{ l.leiras }}</p>
+
+  <div class="row g-4 mb-4">
+    <!-- Nyitvatartás -->
+    <div class="col-lg-6">
+      <div class="card-body">
+        @for (ny of nyitvatartasRendezve(); track ny.nyitvatartas_id) {
+        <div class="d-flex justify-content-between align-items-center py-2 border-bottom border-secondary">
+          <span class="fw-semibold">
+            {{ ny.nap_neve }}
+          </span>
+
+          @if (ny.allapot === 'nyitva') {
+          <span class="text-info"> {{ ora(ny.kezdet_ora) }} – {{ ora(ny.vege_ora) }} </span>
+          } @else {
+          <span class="text-danger"> Zárva </span>
+          }
+        </div>
+        } @empty {
+        <p class="text-secondary mb-0">Nincs megadva nyitvatartás.</p>
+        }
+      </div>
+    </div>
+
+    <!-- Zárva tartás -->
+    <div class="col-lg-6">
+      <div class="card-body">
+        @for (z of kozelgoZarvak(); track z.zarvatartas_id) {
+        <div class="card sotet-info-kartya mb-2">
+          <div class="card-body p-3">
+            <div class="fw-semibold">
+              {{ z.kezdo_datum | date: 'yyyy. MM. dd. HH:mm' }}
+              –
+              {{ z.vege_datum | date: 'yyyy. MM. dd. HH:mm' }}
+            </div>
+
+            @if (z.indok) {
+            <div class="small text-secondary mt-1">
+              {{ z.indok }}
+            </div>
+            }
+          </div>
+        </div>
+        } @empty {
+        <p class="text-secondary mb-0">Nincs tervezett zárva tartás.</p>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Területek és árak -->
+  <div class="card sotet-info-kartya">
+    <div class="card-header fw-semibold">Területek és jegyárak</div>
+
+    <div class="card-body">
+      <div class="row g-3">
+        @for (t of teruletek.value(); track t.terulet_id) {
+        <div class="col-12 col-md-6 d-flex justify-content-center">
+          <div class="card sotet-info-kartya h-100">
+            <div class="card-body">
+              <!-- Terület neve -->
+              <h5 class="fw-bold mb-1">
+                {{ t.terulet_megnevezes }}
+              </h5>
+
+              <p class="small text-secondary mb-3">
+                {{ t.terulet_leiras }}
+              </p>
+
+              <hr class="border-secondary" />
+
+              <!-- Alapár -->
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <span class="text-secondary"> Alapár </span>
+
+                <span class="fw-bold text-info"> {{ t.terulet_ar | number: '1.0-0' }} Ft </span>
+              </div>
+
+              <!-- Kedvezmények -->
+              @for (k of kedvezmenyekRendezve(); track k.kedvezmeny_id) {
+              <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                <div>
+                  <span class="text-secondary">
+                    {{ k.kedvezmeny_nev }}
+                  </span>
+
+                  @if (+k.kedvezmeny_merteke > 0) {
+                  <span class="badge text-bg-success ms-1">
+                    −{{ +k.kedvezmeny_merteke }}%
+                  </span>
+                  }
+                </div>
+
+                <span class="fw-semibold text-nowrap">
+                  {{
+                  kedvezmenyesAr(t.terulet_ar, k.kedvezmeny_merteke) | number: '1.0-0'
+                  }}
+                  Ft
+                </span>
+              </div>
+              }
+
+              <!-- Rendelés -->
+              @if (turista()) {
+              <hr class="border-secondary" />
+
+              <button type="button" class="btn sotet-gomb btn-sm w-100" data-bs-toggle="modal"
+                data-bs-target="#AktivRendelesek" (click)="teruletKivalaszt(t.terulet_id)">
+                Rendeléshez
+              </button>
+              }
+            </div>
+          </div>
+        </div>
+        } @empty {
+        <div class="col-12">
+          <div class="text-center text-secondary py-3">
+            Ehhez a látványossághoz még nincsenek területek.
+          </div>
+        </div>
+        }
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- Rendelések (modal): melyik folyamatban lévő rendeléshez adjuk a területet -->
+  @if (turista()) {
+  <div class="modal fade" id="AktivRendelesek" tabindex="-1" aria-labelledby="AktivRendelesekLabel" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content sotet-kartya text-light">
+        <div class="modal-header">
+          <h1 class="modal-title fs-5" id="AktivRendelesekLabel">
+            Válassz ki egy aktív rendelést!
+          </h1>
+          <button type="button" class="btn-close" style="filter: invert(1)" data-bs-dismiss="modal"
+            aria-label="Bezárás"></button>
+        </div>
+        <div class="modal-body">
+          @if (hozzaadasUzenet()) {
+          <div class="alert alert-info py-2">{{ hozzaadasUzenet() }}</div>
+          }
+          <ul class="list-group">
+            @if (bovithetoRendelesek) {
+            @for (r of bovithetoRendelesek.value(); track r.rendeles_id) {
+            <li class="list-group-item d-flex justify-content-between align-items-center sotet-info-kartya">
+              <div>
+                <div class="fw-semibold">{{ r.csoport_nev }}</div>
+                <small>#{{ r.rendeles_id }} · {{ r.terulet_db }} terület ·
+                  {{ r.osszeg }} Ft</small>
+              </div>
+              <button class="btn masodlagos-gomb btn-sm" (click)="teruletHozzaad(r.rendeles_id)">
+                Hozzáadás
+              </button>
+            </li>
+            } @empty {
+            <li class="list-group-item sotet-info-kartya">
+              Nincs folyamatban lévő rendelésed. Indíts egyet a csoportod oldalán!
+            </li>
+            }
+            }
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  }
+</div>

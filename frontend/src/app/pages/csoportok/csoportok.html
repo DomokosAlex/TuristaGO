@@ -1,0 +1,137 @@
+<div #modal class="modal fade" id="CsoportLetrehozasa" tabindex="-1" aria-labelledby="CsoportLetrehozasaLabel"
+    aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content sotet-kartya text-light" [formRoot]="form">
+
+            <div class="modal-header">
+                <h1 class="modal-title fs-5" id="CsoportLetrehozasaLabel">
+                    Új csoport
+                </h1>
+            </div>
+
+            <div class="modal-body">
+                <label for="csoportNeve" class="form-label">Csoport neve</label>
+
+                <input id="csoportNeve" type="text" class="form-control sotet-input" [formField]="form.csoportNeve"
+                    [class.is-invalid]="form.csoportNeve().invalid() && form.csoportNeve().touched()" />
+
+                @if (form.csoportNeve().touched() && form.csoportNeve().errors().length > 0) {
+                <div class="invalid-feedback d-block">
+                    @for (error of form.csoportNeve().errors(); track error.kind) {
+                    @if (error.kind === 'required') {
+                    A csoport neve kötelező.
+                    }
+                    @if (error.kind === 'maxLength') {
+                    A csoport neve legfeljebb 99 karakter lehet.
+                    }
+                    }
+                </div>
+                }
+
+                @if (hiba()) {
+                <div class="alert alert-danger mt-3 mb-0" role="alert">
+                    {{ hiba() }}
+                </div>
+                }
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn masodlagos-gomb-megse" data-bs-dismiss="modal" (click)="megse()">
+                    Mégse
+                </button>
+
+                <button type="submit" class="btn masodlagos-gomb" [disabled]="!form().valid()">
+                    Létrehozás
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="container d-flex flex-column align-items-center mt-3">
+
+    <div class="row">
+        <button type="button" class="btn masodlagos-gomb" data-bs-toggle="modal" data-bs-target="#CsoportLetrehozasa">
+            Új csoport létrehozása
+        </button>
+
+    </div>
+
+    <div class="row">
+        <div class="btn-group my-2" role="group">
+
+            <input type="radio" class="btn-check" name="options" id="aktiv" [checked]="selectedTab() === 'aktiv'"
+                (change)="selectedTab.set('aktiv')">
+
+            <label class="btn masodlagos-gomb" for="aktiv">
+                Aktiv
+            </label>
+
+            <input type="radio" class="btn-check" name="options" id="archivalt"
+                [checked]="selectedTab() === 'archivalt'" (change)="selectedTab.set('archivalt')">
+
+            <label class="btn masodlagos-gomb" for="archivalt">
+                Archivalt
+            </label>
+
+        </div>
+    </div>
+
+
+    @if (listaHiba()) {
+    <div class="alert alert-danger" role="alert">{{ listaHiba() }}</div>
+    }
+    @if (muveletHiba(); as h) {
+    <div class="alert alert-danger" role="alert">{{ h }}</div>
+    }
+    <div class="row d-flex justify-content-center">
+        @for (i of szurtCsoportok(); track i.csoport_id) {
+
+        <div class="sotet-kartya p-3 m-2" style="width: 18rem;">
+
+            <div class="card-body">
+
+                <button class="btn btn-warning" (click)="Archival(i.csoport_id)"><i class="bi bi-archive"></i></button>
+
+                @if(i.csoport_kategoria !== "egyeni"){
+                <button type="button" class="btn btn-danger mx-1" data-bs-toggle="modal" data-bs-target="#TorlesModal"
+                    (click)="torlendoCsoportId.set(i.csoport_id)"><i class="bi bi-trash3-fill"></i>
+                </button>
+                }
+
+
+                <hr>
+                <h5 class="card-title"> {{ i.csoport_nev }}</h5>
+                <p class="card-text"> {{i.csoport_kategoria}}</p>
+                <p class="card-text">{{i.letrehozva_datum | date : 'yyyy. MM. dd'}}
+                </p>
+                <p class="card-text">{{i.allapot}}</p>
+                <hr>
+                <a [routerLink]="['/csoport', i.csoport_id]" class="btn masodlagos-gomb">Részletek</a>
+            </div>
+        </div>
+        }
+    </div>
+
+
+    <!-- Modal -->
+    <div class="modal fade" id="TorlesModal" tabindex="-1" aria-labelledby="TorlesModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content sotet-kartya text-light">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="TorlesModalLabel">Csoport Törlese</h5>
+                </div>
+                <div class="modal-body">
+                    <p>Biztos törölni szeretnéd a csoportot?</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn masodlagos-gomb-megse" data-bs-dismiss="modal">Mégse</button>
+                    <button type="button" class="btn btn-danger" data-bs-dismiss="modal" (click)="Torol()"><i
+                            class="bi bi-trash3-fill"></i></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+</div>

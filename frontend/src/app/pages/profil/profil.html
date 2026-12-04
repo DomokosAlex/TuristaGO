@@ -1,0 +1,124 @@
+<div class="container py-4">
+  <h1 class="text-center mb-4">Profil adatok</h1>
+
+  @if (profilAdat.isLoading()) {
+  <p class="text-center text-muted">Betöltés...</p>
+  } @else if (profilAdat.error()) {
+  <div class="alert alert-danger" role="alert">{{ betoltesHiba() }}</div>
+  } @else if (profilAdat.value(); as p) {
+  <div class="row justify-content-center">
+    <div class="col-12 col-md-10 col-lg-7">
+      <div class="sotet-kartya border rounded-4 p-4">
+        <!-- Profilkép -->
+        <div class="text-center mb-4">
+          <img [src]="p.foto_url" alt="Profilkép" class="rounded-circle border object-fit-cover mb-2" width="120"
+            height="120" />
+          <div class="d-flex justify-content-center align-items-center gap-3 small mt-3">
+            <label for="kepInput" class="btn masodlagos-gomb"> Kép módosítása </label>
+            <button type="button" class="btn masodlagos-gomb-megse" (click)="kepVisszaallitas()" [disabled]="kuldes()">
+              Alapkép visszaállítása
+            </button>
+          </div>
+          <input id="kepInput" type="file" accept="image/*" class="d-none" (change)="kepValasztas($event)" />
+        </div>
+
+        @if (hiba()) {
+        <div class="alert alert-danger">{{ hiba() }}</div>
+        }
+        @if (siker()) {
+        <div class="alert alert-success">{{ siker() }}</div>
+        }
+
+        <form [formRoot]="urlap" (submit)="mentes()">
+
+          <!-- Személyes adatok -->
+          <div class="row g-3 mb-4">
+            <div class="col-12 col-md-6">
+              <label for="vezeteknev" class="form-label fw-semibold">Vezetéknév</label>
+              <input id="vezeteknev" type="text" class="form-control sotet-input" [formField]="urlap.vezeteknev"
+                [class.is-invalid]="hibas('vezeteknev')" />
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label for="keresztnev" class="form-label fw-semibold">Keresztnév</label>
+              <input id="keresztnev" type="text" class="form-control sotet-input" [formField]="urlap.keresztnev"
+                [class.is-invalid]="hibas('keresztnev')" />
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label for="email" class="form-label fw-semibold">Email cím</label>
+              <input id="email" type="email" placeholder="pelda@email.hu" class="form-control sotet-input"
+                [formField]="urlap.email" [class.is-invalid]="hibas('email')" />
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label for="lakcim" class="form-label fw-semibold">Lakcím</label>
+              <input id="lakcim" type="text" class="form-control sotet-input" [formField]="urlap.lakcim"
+                [class.is-invalid]="hibas('lakcim')" />
+            </div>
+          </div>
+
+          <!-- Jelszó módosítása -->
+          <div class="row g-3 mb-4">
+            <div class="col-12 col-md-6">
+              <label for="regiJelszo" class="form-label fw-semibold">Jelenlegi jelszó</label>
+              <input id="regiJelszo" type="password" autocomplete="current-password" class="form-control sotet-input"
+                [formField]="urlap.regi_jelszo" [class.is-invalid]="hibas('regi_jelszo')" />
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label for="ujJelszo" class="form-label fw-semibold">Új jelszó</label>
+              <input id="ujJelszo" type="password" autocomplete="new-password" class="form-control sotet-input"
+                [formField]="urlap.uj_jelszo" [class.is-invalid]="hibas('uj_jelszo')" />
+            </div>
+          </div>
+
+          <!-- Nem módosítható adatok -->
+          <div class="row g-3 mb-4">
+            <div class="col-12 col-md-6">
+              <p class="fw-semibold mb-1">Regisztráció ideje</p>
+              <p class="mb-0">{{ p.regisztracio_ideje | date: 'yyyy. MM. dd. HH:mm' }}</p>
+            </div>
+
+            <div class="col-12 col-md-6">
+              <p class="fw-semibold mb-1">Szerepkör</p>
+              <p class="mb-0">{{ p.szerepkor }}</p>
+            </div>
+
+            @if (p.latvanyossag) {
+            <div class="col-12">
+              <p class="fw-semibold mb-1">Beosztott látványosság</p>
+              <p class="mb-0">{{ p.latvanyossag }}</p>
+            </div>
+            }
+          </div>
+
+          <!-- Jegytípus és mentés -->
+          <div class="row g-3 align-items-end">
+            @switch (auth.felhasznalo()?.szerepkor) {
+            @case ('turista') {
+            <div class="col-12 col-md-7">
+              <label for="kedvezmeny" class="form-label fw-semibold">Preferált jegytípus</label>
+              <select id="kedvezmeny" class="form-select sotet-input" [formField]="urlap.preferalt_kedvezmeny">
+                <option value="" disabled>Válassz...</option>
+                @for (k of kedvezmenyek; track k) {
+                <option [value]="k">{{ k }}</option>
+                }
+              </select>
+            </div>
+            }
+            }
+
+            <div class="col-12 col-md-5 ms-md-auto">
+              <button type="submit" class="btn masodlagos-gomb w-100 fw-semibold" [disabled]="kuldes()">
+                {{ kuldes() ? 'Mentés...' : 'Módosítás mentése' }}
+              </button>
+            </div>
+          </div>
+
+        </form>
+      </div>
+    </div>
+  </div>
+  }
+</div>

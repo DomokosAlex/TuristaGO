@@ -1,0 +1,72 @@
+/* ---------- Panel (kártya) ---------- */
+.panel {
+  padding: 1.25rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.panel-fej {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--keret);
+}
+
+.halvany { color: var(--halvany); }
+
+/* ---------- Üzenetsávok ---------- */
+.jelzes {
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+.jelzes.hiba {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.jelzes.info {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.jelzes .btn-close,
+.modal-sotet .btn-close {
+  filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+/* ---------- Táblázat ---------- */
+.table { font-size: 0.9rem; }
+.table th { font-weight: 600; font-size: 0.8rem; padding: 14px; }
+.table td { padding: 13px 14px; color: var(--szoveg); }
+.table tbody tr:last-child td { border-bottom: none; }
+
+.table-responsive {
+  border: 1px solid var(--keret);
+  border-radius: 0.75rem;
+}
+
+.tabla-gorgeto {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.tabla-gorgeto thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.link-kiemelt {
+  color: var(--elsodleges);
+  text-decoration: none;
+  font-size: 0.8rem;
+}
+
+.link-kiemelt:hover {
+  color: #7dd3fc;
+  text-decoration: underline;
+}
+
+/* ---------- Felugró ablak ---------- */
+.modal-sotet { color: var(--szoveg); }

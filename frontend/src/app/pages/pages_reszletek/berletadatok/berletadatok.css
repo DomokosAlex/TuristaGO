@@ -1,0 +1,57 @@
+/* ---------- Bérlet fejléc ---------- */
+
+.berlet-fej {
+  color: white;
+  background: linear-gradient(
+    135deg,
+    var(--elsodleges),
+    var(--masodlagos)
+  );
+  border: none;
+  border-radius: 1.5rem 1.5rem 0 0;
+}
+
+.berlet-allapot {
+  display: inline-block;
+  padding: 0.3rem 1rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ---------- QR-kód ---------- */
+
+.qr-doboz {
+  padding: 1rem;
+  border-bottom: 2px dashed var(--keret);
+}
+
+.qr-kep {
+  padding: 0.75rem;
+  background: white;
+  border-radius: 1rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.qr-token {
+  color: var(--halvany);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+
+/* ---------- Terület ár ---------- */
+
+.ar {
+  flex-shrink: 0;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.15);
+  color: var(--elsodleges);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}

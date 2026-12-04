@@ -1,0 +1,11 @@
+ <div class="container py-5 text-center">
+      <p class="display-1 fw-bold text-primary mb-0">404</p>
+      <h1 class="h3 mb-3">Az oldal nem található</h1>
+      <p class="mb-4 text-light">A keresett oldal nem létezik, vagy már nem érhető el.</p>
+      <div class="d-flex gap-2 justify-content-center flex-wrap">
+        <a class="btn masodlagos-gomb" routerLink="/">Vissza a főoldalra</a>
+        @if (auth.bejelentkezett() && auth.kezdolap !== '/') {
+          <a class="btn masodlagos-gomb" routerLink="/">Saját kezdőoldalam</a>
+        }
+      </div>
+    </div>

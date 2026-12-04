@@ -1,0 +1,51 @@
+<div class="berlet-oldal">
+  <div class="container py-4">
+    <h1 class="oldal-cim">Bérleteim</h1>
+
+    @if (berletadatok.isLoading()) {
+      <div class="allapot-uzenet">
+        <div class="spinner-border text-primary" role="status"></div>
+        <p>Betöltés...</p>
+      </div>
+    } @else if (berletadatok.error()) {
+      <div class="allapot-uzenet hiba">
+        <p>Nem sikerült betölteni a bérleteket.</p>
+      </div>
+    } @else {
+      <!-- Szűrő -->
+      <div class="szuro">
+        <button [class.aktiv]="hatas() === 0" (click)="hatas.set(0)">Mind</button>
+        <button [class.aktiv]="hatas() === 1" (click)="hatas.set(1)">Inaktív</button>
+        <button [class.aktiv]="hatas() === 2" (click)="hatas.set(2)">Aktív</button>
+        <button [class.aktiv]="hatas() === 3" (click)="hatas.set(3)">Lejárt</button>
+      </div>
+
+      <!-- Lista -->
+      <div class="berlet-lista">
+        @for (l of berletadatok.value(); track l.berlet_id) {
+          @if (hatas() === 0 || lehetosegek()[hatas() - 1] === l.allapot) {
+            <div
+              class="berlet-kartya"
+              [attr.data-allapot]="lehetosegek().indexOf(l.allapot)"
+              [routerLink]="['/berlet', l.berlet_id]"
+            >
+              <span class="allapot-badge">{{ l.allapot }}</span>
+              <div class="datumok">
+                <div>
+                  <small>Érvényes</small>
+                  <strong>{{ l.ervenyes_kezdet | date: 'yyyy. MM. dd.' }}</strong>
+                </div>
+                <div>
+                  <small>Lejár</small>
+                  <strong>{{ l.ervenyes_vege | date: 'yyyy. MM. dd.' }}</strong>
+                </div>
+              </div>
+            </div>
+          }
+        } @empty {
+          <p class="text-center text-muted">Nincs megjeleníthető bérlet.</p>
+        }
+      </div>
+    }
+  </div>
+</div>

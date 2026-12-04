@@ -1,14 +1,12 @@
-// EBBEN A  bariont használjuk.
-// a csoport vezetője tudja elinditani a fizetési folyamatot.
-
 // =====================================================================
-//  routes/rendeles_fizetes.js – Fizetés Barionnal
+//  routes/rendeles_fizetes.js – Fizetés Barionnal (a fizetést a csoport vezetője indítja)
 //
 //  POST /api/fizetes/rendeles/:rendelesId   fizetés indítása → Barion fizetőoldal címe (vezető)
 //  GET  /api/fizetes/rendeles/:rendelesId   a rendelés fizetési kísérletei (vezető, aktív tag)
 //  GET  /api/fizetes/:id/allapot            állapot frissítése a Barionból       (vezető)
 //  POST /api/fizetes/callback               a Barion értesít az állapotváltozásról (nyilvános)
 //  GET  /api/fizetes/vissza                 ide irányít vissza a Barion fizetés után (nyilvános)
+//                                            → továbbirányít: FRONTEND_URL/fizetes/:rendeles_id
 //
 //  Folyamat:
 //   1. A vezető elindítja a fizetést → új sor a `fizetes` táblában ('Prepared'),
@@ -19,6 +17,12 @@
 //        fizetes.statusz = 'Succeeded', rendeles.allapot = 'kifizetve', új `szamla` sor,
 //        és automatikusan létrejön a bérlet (berlet.js → berletLetrehozas).
 //        IDEIGLENES érvényesség: most-tól 2 napig (BERLET_ERVENYESSEG_NAP).
+//   4. A tranzakció COMMIT-ja UTÁN, háttérben (services/emailek.js):
+//        - a vezető "Sikeres vásárlás" levelet kap tételes számlaösszesítővel
+//          (tételek: utils/osszeg.js, számla: szamla tábla),
+//        - a bérlet minden birtokosa megkapja a saját QR-kódját (berlet.js → qrEmailekKuldese).
+//      Csak egyszer mennek ki: amikor az állapot először vált 'Succeeded'-re.
+//      Ha a levél nem megy ki, a fizetés ettől még rendben van (csak naplózzuk).
 //
 //  Szabályok:
 //   - Rendelésenként több fizetési kísérlet lehet (pl. egy sikertelen után új).
@@ -29,13 +33,17 @@
 //   - A rendelést és a területeit a rendeles.js kezeli.
 // =====================================================================
 const express = require("express");
-const pool = require("../db");
+const pool = require("../config/db");
 const auth = require("../middleware/auth");
 const authorize = require("../middleware/authorize");
 const { hibaValasz } = require("../utils/hiba");
-const barion = require("../utils/barion");
-const { osszegFrissites } = require("../utils/osszeg");
-const { berletLetrehozas } = require("./berlet");
+const { joId } = require("../utils/ellenorzes");
+const { osszegFrissites, rendelesTetelek } = require("../utils/osszeg");
+const barion = require("../services/barion");
+const { vasarlasEmail, hatterben } = require("../services/emailek");
+const { berletLetrehozas, qrEmailekKuldese } = require("./berlet");
+const crypto = require("crypto");
+
 
 const router = express.Router();
 
@@ -45,7 +53,7 @@ const STATUSZOK = [
   "Succeeded", "PartiallySucceeded", "Canceled", "Expired", "Failed",
 ];
 // Ezek még nem végleges állapotok, a fizetés még befejeződhet
-const NYITOTT_STATUSZOK = ["Prepared", "Started", "InProgress", "Waiting", "Reserved", "Authorized"];
+const NYITOTT_STATUSZOK = ["Prepared", "Started", "InProgress", "Waiting", "Reserved", "Authorized", "PartiallySucceeded"];
 
 const AFA_KULCS = 27;
 const BERLET_ERVENYESSEG_NAP = 2; // ideiglenes: sikeres fizetéskor a bérlet most + 2 napig érvényes
@@ -54,29 +62,31 @@ function backendUrl() {
   return process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 3000}`;
 }
 
+// A frontend fizetés oldala egy rendeléshez: FRONTEND_URL/fizetes/12 (null, ha nincs beállítva)
+function frontendFizetesUrl(rendelesId) {
+  if (!process.env.FRONTEND_URL) return null;
+  return `${process.env.FRONTEND_URL.replace(/\/+$/, "")}/fizetes/${rendelesId}`;
+}
+
 // ---------------------------------------------------------------------
 //  Segédfüggvények
 // ---------------------------------------------------------------------
 
-// Új, egyedi azonosító a mintaadat formájában: TG-PR-20261022-0002
-async function ujPaymentRequestId() {
+// Új, véletlenszerű, egyedi azonosító: TG-PR-20261130-{UUID}
+function ujPaymentRequestId() {
   const most = new Date();
+
   const datum =
     most.getFullYear() +
     String(most.getMonth() + 1).padStart(2, "0") +
     String(most.getDate()).padStart(2, "0");
-  const elotag = `TG-PR-${datum}-`;
 
-  const [sorok] = await pool.query(
-    `SELECT MAX(CAST(SUBSTRING(payment_request_id, ?) AS UNSIGNED)) AS utolso
-       FROM fizetes WHERE payment_request_id LIKE ?`,
-    [elotag.length + 1, elotag + "%"]
-  );
-  return elotag + String((sorok[0].utolso || 0) + 1).padStart(4, "0");
+  return `TG-PR-${datum}-${crypto.randomUUID()}`;
 }
 
+
 // Számla kiállítása a sikeres fizetéshez (a hívó tranzakciójában)
-// Számlaszám: TG-2026-000007
+// Számlaszám: TG-2026-a1b2c3d4-e5f6-...
 async function szamlaKiallitas(kapcsolat, fizetes) {
   const [vevo] = await kapcsolat.query(
     `SELECT CONCAT(f.vezeteknev, ' ', f.keresztnev) AS nev, f.lakcim
@@ -87,23 +97,38 @@ async function szamlaKiallitas(kapcsolat, fizetes) {
     [fizetes.rendeles_id]
   );
 
-  const elotag = `TG-${new Date().getFullYear()}-`;
-  const [max] = await kapcsolat.query(
-    `SELECT MAX(CAST(SUBSTRING(szamlaszam, ?) AS UNSIGNED)) AS utolso
-       FROM szamla WHERE szamlaszam LIKE ? FOR UPDATE`,
-    [elotag.length + 1, elotag + "%"]
-  );
-  const szamlaszam = elotag + String((max[0].utolso || 0) + 1).padStart(6, "0");
+  if (!vevo.length) {
+    throw new Error(
+      `Nem található vevő a rendeléshez: ${fizetes.rendeles_id}`
+    );
+  }
+
+  const ev = new Date().getFullYear();
+  const uuid = crypto.randomUUID();
+
+  const szamlaszam = `TG-${ev}-${uuid}`;
 
   const brutto = Number(fizetes.vegosszeg);
-  const netto = Math.round((brutto / (1 + AFA_KULCS / 100)) * 100) / 100;
+  const netto =
+    Math.round((brutto / (1 + AFA_KULCS / 100)) * 100) / 100;
 
   await kapcsolat.query(
     `INSERT INTO szamla
        (fizetes_id, szamlaszam, netto_osszeg, afa_kulcs, brutto_osszeg, penznem, vevo_nev, vevo_lakcim)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [fizetes.fizetes_id, szamlaszam, netto, AFA_KULCS, brutto, fizetes.penznem, vevo[0].nev, vevo[0].lakcim]
+    [
+      fizetes.fizetes_id,
+      szamlaszam,
+      netto,
+      AFA_KULCS,
+      brutto,
+      fizetes.penznem,
+      vevo[0].nev,
+      vevo[0].lakcim
+    ]
   );
+
+  return szamlaszam;
 }
 
 // Sikeres fizetés után a bérlet létrehozása (a hívó tranzakciójában).
@@ -121,63 +146,215 @@ async function berletAutomatikusan(kapcsolat, rendelesId) {
 }
 
 // ---------------------------------------------------------------------
+//  "Sikeres vásárlás" levél a csoport vezetőjének (a tranzakció UTÁN hívjuk).
+//  Minden adatot a backend állít elő:
+//    - rendelés, csoport, vezető, bérlet  → adatbázis
+//    - tételes bontás                      → utils/osszeg.js (ugyanaz a számítás, mint az összegnél)
+//    - számla (nettó, ÁFA, bruttó, eladó, vevő) → szamla tábla
+//  Hibát dob, ha nem sikerül – a hívó a hatterben()-nel naplózza.
+// ---------------------------------------------------------------------
+async function vasarlasEmailKuldes(fizetes) {
+  const [adat] = await pool.query(
+    `SELECT f.email, CONCAT(f.vezeteknev, ' ', f.keresztnev) AS nev, c.csoport_nev,
+            b.ervenyes_kezdet, b.ervenyes_vege
+       FROM rendeles r
+       JOIN csoport c     ON c.csoport_id     = r.csoport_id
+       JOIN felhasznalo f ON f.felhasznalo_id = c.vezeto_felhasznalo_id
+       LEFT JOIN berlet b ON b.rendeles_id    = r.rendeles_id
+      WHERE r.rendeles_id = ?`,
+    [fizetes.rendeles_id]
+  );
+  if (!adat.length || !adat[0].email) return;
+  const v = adat[0];
+
+  const [szamlak] = await pool.query(
+    `SELECT szamlaszam, kiallitas_datuma, netto_osszeg, afa_kulcs, brutto_osszeg, penznem,
+            vevo_nev, vevo_lakcim, elado_nev, elado_adoszam, elado_lakcim
+       FROM szamla WHERE fizetes_id = ?`,
+    [fizetes.fizetes_id]
+  );
+
+  // A "Rendelésem megtekintése" gomb csak akkor jelenik meg, ha van frontend cím
+  const rendelesUrl = frontendFizetesUrl(fizetes.rendeles_id);
+
+  await vasarlasEmail({
+    email: v.email,
+    nev: v.nev,
+    rendelesszam: fizetes.payment_request_id,
+    rendelesId: fizetes.rendeles_id,
+    csoportNev: v.csoport_nev,
+    fizetesIdeje: fizetes.utolso_frissites || new Date(),
+    barionAzonosito: fizetes.barion_payment_id,
+    berlet: v.ervenyes_kezdet ? { kezdet: v.ervenyes_kezdet, vege: v.ervenyes_vege } : null,
+    tetelek: await rendelesTetelek(pool, fizetes.rendeles_id),
+    szamla: szamlak[0] || null,
+    fizetettOsszeg: Number(fizetes.vegosszeg),
+    rendelesUrl,
+  });
+}
+
+// ---------------------------------------------------------------------
 //  A Barionból lekérdezett állapot átvezetése az adatbázisba.
 //  Ezt használja a callback, a visszairányítás és a kézi frissítés is.
 //  Visszaadja a frissített fizetes sort (vagy null-t, ha nincs ilyen).
 // ---------------------------------------------------------------------
+
 async function allapotFeldolgozas(paymentId) {
   const allapot = await barion.fizetesAllapot(paymentId);
   const ujStatusz = STATUSZOK.includes(allapot.Status) ? allapot.Status : null;
 
   const kapcsolat = await pool.getConnection();
   let berlet = null;
+  let szamlaszam = null;
+  let eredmeny = null;
+  let elsoSikeresFizetes = false;
+  let masodikSikeresFizetes = false;
+
   try {
     await kapcsolat.beginTransaction();
 
     const [sorok] = await kapcsolat.query(
       "SELECT * FROM fizetes WHERE barion_payment_id = ? FOR UPDATE",
-      [paymentId]
+      [String(paymentId)]
     );
+
     const fizetes = sorok[0];
 
-    // ismeretlen fizetés, ismeretlen állapot, már sikeres vagy nem változott → nincs teendő
-    if (!fizetes || !ujStatusz || fizetes.statusz === "Succeeded" || fizetes.statusz === ujStatusz) {
+    if (!fizetes || !ujStatusz) {
       await kapcsolat.commit();
       return fizetes || null;
     }
 
-    await kapcsolat.query(
-      "UPDATE fizetes SET statusz = ?, utolso_frissites = NOW() WHERE fizetes_id = ?",
-      [ujStatusz, fizetes.fizetes_id]
-    );
 
+    // A Barion által visszaadott azonosítók ellenőrzése:
+    // PaymentId: annak ellenőrzése, hogy valóban a korábban elmentett Barion-fizetésről van-e szó.
+    // PaymentRequestId: annak ellenőrzése, hogy a Barion-fizetés ahhoz az eredeti fizetési kérelemhez tartozik-e, amelyet mi indítottunk.
+    if (String(allapot.PaymentId) !== String(fizetes.barion_payment_id)) {
+      throw new Error(`Barion PaymentId eltérés: ${paymentId}`);
+    }
+
+    if (
+      String(allapot.PaymentRequestId) !==
+      String(fizetes.payment_request_id)
+    ) {
+      throw new Error(`Barion PaymentRequestId eltérés: ${paymentId}`);
+    }
+
+    // Sikeres fizetés esetén az összeg és a pénznem kötelező ellenőrzése
     if (ujStatusz === "Succeeded") {
-      if (allapot.Total != null && Number(allapot.Total) !== Number(fizetes.vegosszeg)) {
-        console.warn(
-          `Barion összeg eltérés: fizetes_id=${fizetes.fizetes_id}, ` +
-            `nálunk ${fizetes.vegosszeg}, Barion ${allapot.Total}`
-        );
-      }
-      const [kifizetve] = await kapcsolat.query(
-        "UPDATE rendeles SET allapot = 'kifizetve' WHERE rendeles_id = ? AND allapot = 'folyamatban'",
-        [fizetes.rendeles_id]
-      );
-      await szamlaKiallitas(kapcsolat, fizetes);
+      const barionOsszeg = Number(allapot.Total);
+      const sajatOsszeg = Number(fizetes.vegosszeg);
 
-      // Bérlet automatikusan (ha a rendelés most lett kifizetve és még nincs bérlete)
-      if (kifizetve.affectedRows) {
-        berlet = await berletAutomatikusan(kapcsolat, fizetes.rendeles_id);
+      const barionPenznem = String(allapot.Currency || "").toUpperCase();
+      const sajatPenznem = String(fizetes.penznem || "").toUpperCase();
+
+      if (
+        allapot.Total == null ||
+        !Number.isFinite(barionOsszeg) ||
+        barionOsszeg !== sajatOsszeg ||
+        !barionPenznem ||
+        barionPenznem !== sajatPenznem
+      ) {
+        throw new Error(
+          `Barion összeg/pénznem eltérés: fizetes_id=${fizetes.fizetes_id}`
+        );
       }
     }
 
+    // Már sikeres fizetést nem dolgozunk fel újra
+    if (fizetes.statusz === "Succeeded" || fizetes.statusz === ujStatusz) {
+      await kapcsolat.commit();
+      return fizetes;
+    }
+
+    if (ujStatusz === "Succeeded") {
+      // A rendelés sorának zárolása: külön fizetési kísérletek
+      // sikeressége sem futhat át párhuzamosan.
+      const [rendelesSorok] = await kapcsolat.query(
+        "SELECT rendeles_id, allapot FROM rendeles WHERE rendeles_id = ? FOR UPDATE",
+        [fizetes.rendeles_id]
+      );
+
+      const rendeles = rendelesSorok[0];
+
+      if (!rendeles) {
+        throw new Error(`Nem található rendelés: ${fizetes.rendeles_id}`);
+      }
+
+      // A fizetés Barion-oldalon sikeres, ezt rögzítjük akkor is,
+      // ha a rendelést egy korábbi fizetési kísérlet már kifizette.
+      await kapcsolat.query(
+        "UPDATE fizetes SET statusz = 'Succeeded', utolso_frissites = NOW() WHERE fizetes_id = ?",
+        [fizetes.fizetes_id]
+      );
+
+      if (rendeles.allapot === "folyamatban") {
+        await kapcsolat.query(
+          "UPDATE rendeles SET allapot = 'kifizetve' WHERE rendeles_id = ?",
+          [fizetes.rendeles_id]
+        );
+
+        szamlaszam = await szamlaKiallitas(kapcsolat, fizetes);
+        berlet = await berletAutomatikusan(kapcsolat, fizetes.rendeles_id);
+        elsoSikeresFizetes = true;
+      } else if (rendeles.allapot === "kifizetve") {
+        // Második sikeres terhelés: nincs új számla és bérlet.
+        // A második sikeres fizetés külön naplózva marad.
+        masodikSikeresFizetes = true;
+      } else {
+        // A Barion sikeres fizetést igazolt, ezért ezt az adatbázisban
+        // akkor is rögzítjük, ha a rendelés állapota váratlan.
+        console.error(
+          `FIGYELEM: sikeres fizetés váratlan rendelésállapotban! ` +
+          `rendeles_id=${fizetes.rendeles_id}, ` +
+          `fizetes_id=${fizetes.fizetes_id}, ` +
+          `rendeles_allapot=${rendeles.allapot}`
+        );
+      }
+    } else {
+      await kapcsolat.query(
+        "UPDATE fizetes SET statusz = ?, utolso_frissites = NOW() WHERE fizetes_id = ?",
+        [ujStatusz, fizetes.fizetes_id]
+      );
+    }
+
     await kapcsolat.commit();
-    return { ...fizetes, statusz: ujStatusz, berlet_id: berlet ? berlet.berlet_id : null };
+
+    eredmeny = {
+      ...fizetes,
+      statusz: ujStatusz,
+      utolso_frissites: new Date(),
+      berlet_id: berlet ? berlet.berlet_id : null,
+    };
   } catch (err) {
     await kapcsolat.rollback();
     throw err;
   } finally {
     kapcsolat.release();
   }
+
+  if (masodikSikeresFizetes) {
+    console.error(
+      `FIGYELEM: második sikeres Barion terhelés! ` +
+      `rendeles_id=${eredmeny.rendeles_id}, fizetes_id=${eredmeny.fizetes_id}`
+    );
+  }
+
+  if (elsoSikeresFizetes) {
+    hatterben(
+      vasarlasEmailKuldes(eredmeny),
+      `vásárlás: fizetes_id=${eredmeny.fizetes_id}, számla ${szamlaszam}`
+    );
+
+    if (berlet) {
+      hatterben(
+        qrEmailekKuldese(berlet.berlet_id),
+        `QR-kódok: berlet_id=${berlet.berlet_id}`
+      );
+    }
+  }
+
+  return eredmeny;
 }
 
 // A rendelés + csoport adatai, ha a csoport nem törölt
@@ -198,10 +375,28 @@ async function rendelesBetolt(rendelesId) {
 // Válasz: { fizetes_id, payment_request_id, payment_id, gateway_url }
 // A frontend a gateway_url-re irányítja a felhasználót.
 router.post("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res) => {
+
+  let lockKapcsolat = null;
+  let lockNev = null;
+
   try {
     const rendelesId = Number(req.params.rendelesId);
-    if (!Number.isInteger(rendelesId)) return res.status(400).json({ error: "Hibás rendelés azonosító" });
+    if (!joId(rendelesId)) return res.status(400).json({ error: "Hibás rendelés azonosító" });
 
+    // Rendelésenként csak egy fizetésindítás futhat egyszerre.
+    lockKapcsolat = await pool.getConnection();
+    lockNev = `turistago_fizetes_${rendelesId}`;
+
+    const [lockSorok] = await lockKapcsolat.query(
+      "SELECT GET_LOCK(?, 10) AS sikeres",
+      [lockNev]
+    );
+
+    if (Number(lockSorok[0].sikeres) !== 1) {
+      return res.status(409).json({
+        error: "A rendelés fizetése már folyamatban van."
+      });
+    }
     let rendeles = await rendelesBetolt(rendelesId);
     if (!rendeles) return res.status(404).json({ error: "Nincs ilyen rendelés" });
     if (rendeles.vezeto_felhasznalo_id !== req.user.id) {
@@ -210,18 +405,30 @@ router.post("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res
 
     // A nyitott kísérletek állapotát előbb frissítjük a Barionból
     const [nyitottak] = await pool.query(
-      `SELECT fizetes_id, barion_payment_id FROM fizetes
-        WHERE rendeles_id = ? AND barion_payment_id IS NOT NULL AND statusz IN (?)`,
+      `SELECT fizetes_id, barion_payment_id, payment_request_id
+     FROM fizetes
+    WHERE rendeles_id = ? AND statusz IN (?)
+    ORDER BY kiserlet_idopontja DESC`,
       [rendelesId, NYITOTT_STATUSZOK]
     );
     for (const ny of nyitottak) {
+      // Nem tudjuk, hogy a Barion létrehozta-e a fizetést,
+      // ha a szerver az azonosító mentése előtt leállt.
+      if (!ny.barion_payment_id) {
+        await pool.query(
+          `UPDATE fizetes SET statusz = 'Failed', utolso_frissites = NOW()
+        WHERE fizetes_id = ? AND barion_payment_id IS NULL AND statusz = 'Prepared'`,
+          [ny.fizetes_id]
+        );
+        continue;
+      }
+
       try {
         await allapotFeldolgozas(ny.barion_payment_id);
       } catch (err) {
-        console.error(err);
+        console.error("Korábbi fizetés frissítési hiba:", err);
       }
     }
-
     rendeles = await rendelesBetolt(rendelesId);
     if (rendeles.allapot === "kifizetve") return res.status(409).json({ error: "A rendelés már ki van fizetve" });
     if (rendeles.allapot === "torolt") return res.status(409).json({ error: "A rendelés törölve van" });
@@ -245,7 +452,7 @@ router.post("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res
     }
 
     // Az összeget fizetés előtt újraszámoljuk (a csoport tagjai közben változhattak)
-    const osszeg = Math.round(await osszegFrissites(pool, rendelesId)); // HUF: egész forint
+    const osszeg = await osszegFrissites(pool, rendelesId); // HUF: egész forint
     if (osszeg <= 0) return res.status(409).json({ error: "A rendelés összege 0, nincs mit fizetni" });
 
     // Megvásárolt területek a tétel leírásához
@@ -260,33 +467,39 @@ router.post("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res
     );
     const leiras = (teruletek.map((t) => t.nev).join(", ") || rendeles.csoport_nev).slice(0, 250);
 
-    const paymentRequestId = await ujPaymentRequestId();
+    const paymentRequestId = ujPaymentRequestId();
+
+    console.log("[FIZETES] INSERT előtt:", {
+      rendelesId,
+      paymentRequestId,
+      osszeg,
+    });
     const [uj] = await pool.query(
       `INSERT INTO fizetes (rendeles_id, payment_request_id, vegosszeg, penznem, statusz)
        VALUES (?, ?, ?, 'HUF', 'Prepared')`,
       [rendelesId, paymentRequestId, osszeg]
     );
+
     const fizetesId = uj.insertId;
 
-    let valasz;
-    try {
-      valasz = await barion.fizetesInditas({
-        paymentRequestId,
-        osszeg,
-        penznem: "HUF",
-        payerEmail: rendeles.vezeto_email,
-        megnevezes: `TuristaGo rendelés #${rendelesId}`,
-        leiras,
-        redirectUrl: `${backendUrl()}/api/fizetes/vissza`,
-        callbackUrl: `${backendUrl()}/api/fizetes/callback`,
-      });
-    } catch (err) {
-      await pool.query(
-        "UPDATE fizetes SET statusz = 'Failed', utolso_frissites = NOW() WHERE fizetes_id = ?",
-        [fizetesId]
+    const valasz = await barion.fizetesInditas({
+      paymentRequestId,
+      osszeg,
+      penznem: "HUF",
+      payerEmail: rendeles.vezeto_email,
+      megnevezes: `TuristaGo rendelés #${rendelesId}`,
+      leiras,
+      redirectUrl: `${backendUrl()}/api/fizetes/vissza`,
+      callbackUrl: `${backendUrl()}/api/fizetes/callback`,
+    });
+
+
+    if (!valasz?.PaymentId || !valasz?.GatewayUrl) {
+      throw new Error(
+        `Hiányos Barion válasz: fizetes_id=${fizetesId}, payment_request_id=${paymentRequestId}`
       );
-      throw err;
     }
+
 
     await pool.query(
       "UPDATE fizetes SET barion_payment_id = ?, utolso_frissites = NOW() WHERE fizetes_id = ?",
@@ -301,6 +514,21 @@ router.post("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res
     });
   } catch (err) {
     hibaValasz(res, err);
+  } finally {
+    if (lockKapcsolat) {
+      try {
+        if (lockNev) {
+          await lockKapcsolat.query(
+            "SELECT RELEASE_LOCK(?)",
+            [lockNev]
+          );
+        }
+      } catch (err) {
+        console.error("Fizetési lock feloldási hiba:", err);
+      } finally {
+        lockKapcsolat.release();
+      }
+    }
   }
 });
 
@@ -308,9 +536,9 @@ router.post("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res
 router.get("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res) => {
   try {
     const rendelesId = Number(req.params.rendelesId);
-    if (!Number.isInteger(rendelesId)) return res.status(400).json({ error: "Hibás rendelés azonosító" });
+    if (!joId(rendelesId)) return res.status(400).json({ error: "Hibás rendelés azonosító" });
 
-    const rendeles = await rendelesBetolt(rendelesId);
+    let rendeles = await rendelesBetolt(rendelesId);
     if (!rendeles) return res.status(404).json({ error: "Nincs ilyen rendelés" });
 
     if (rendeles.vezeto_felhasznalo_id !== req.user.id) {
@@ -321,6 +549,23 @@ router.get("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res)
       );
       if (!tag.length) return res.status(404).json({ error: "Nincs ilyen rendelés" });
     }
+
+    // A nyitott kísérleteket előbb frissítjük a Barionból (a callback helyi gépen nem érkezik meg),
+    // így a frontendnek elég ezt a végpontot újratölteni a valódi állapotért.
+    const [nyitottak] = await pool.query(
+      `SELECT barion_payment_id FROM fizetes
+        WHERE rendeles_id = ? AND barion_payment_id IS NOT NULL AND statusz IN (?)`,
+      [rendelesId, NYITOTT_STATUSZOK]
+    );
+    for (const ny of nyitottak) {
+      try {
+        await allapotFeldolgozas(ny.barion_payment_id);
+      } catch (err) {
+        console.error(err); // a Barion nem érhető el → a tárolt állapotot mutatjuk
+      }
+    }
+    // sikeres fizetésnél a rendelés 'kifizetve' lett → újraolvassuk
+    if (nyitottak.length) rendeles = await rendelesBetolt(rendelesId);
 
     const [sorok] = await pool.query(
       `SELECT f.fizetes_id, f.payment_request_id, f.barion_payment_id, f.vegosszeg, f.penznem,
@@ -341,7 +586,7 @@ router.get("/rendeles/:rendelesId", auth, authorize("turista"), async (req, res)
 // Ha a callback nem érkezett meg (pl. helyi gépen fut a szerver), ezzel kézzel is frissíthető.
 router.get("/:id/allapot", auth, authorize("turista"), async (req, res) => {
   try {
-    if (!Number.isInteger(Number(req.params.id))) return res.status(400).json({ error: "Hibás azonosító" });
+    if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
 
     const [sorok] = await pool.query(
       `SELECT f.*, c.vezeto_felhasznalo_id
@@ -398,7 +643,8 @@ router.post("/callback", express.urlencoded({ extended: false }), async (req, re
 
 // ---------- VISSZAIRÁNYÍTÁS A FIZETÉS UTÁN (nyilvános) ----------
 // A Barion ide küldi vissza a böngészőt: /api/fizetes/vissza?paymentId=...
-// Ha be van állítva a FRONTEND_FIZETES_URL, oda irányít tovább, különben JSON-t ad.
+// Frissítjük az állapotot, majd a frontend fizetés oldalára irányítunk: FRONTEND_URL/fizetes/:rendeles_id
+// (az oldal maga tölti be az állapotot). Ha nincs FRONTEND_URL, JSON-t ad (teszteléshez).
 router.get("/vissza", async (req, res) => {
   const paymentId = req.query.paymentId || req.query.PaymentId;
   if (!paymentId) return res.status(400).json({ error: "Hiányzó paymentId" });
@@ -410,27 +656,24 @@ router.get("/vissza", async (req, res) => {
     console.error("Barion visszairányítás hiba:", err);
   }
 
-  let berletId = null;
-  if (fizetes) {
-    const [b] = await pool.query("SELECT berlet_id FROM berlet WHERE rendeles_id = ?", [fizetes.rendeles_id]);
-    if (b.length) berletId = b[0].berlet_id;
+  // Ha a Barion nem válaszolt, a rendelést a saját adatbázisunkból keressük meg
+  if (!fizetes) {
+    const [sorok] = await pool.query(
+      "SELECT fizetes_id, rendeles_id, statusz FROM fizetes WHERE barion_payment_id = ?",
+      [String(paymentId)]
+    );
+    fizetes = sorok[0] || null;
   }
 
-  const eredmeny = {
+  const cel = fizetes ? frontendFizetesUrl(fizetes.rendeles_id) : null;
+  if (cel) return res.redirect(cel);
+  if (process.env.FRONTEND_URL) return res.redirect(`${process.env.FRONTEND_URL.replace(/\/+$/, "")}/csoport`);
+
+  res.json({
     statusz: fizetes ? fizetes.statusz : "ismeretlen",
     rendeles_id: fizetes ? fizetes.rendeles_id : null,
     fizetes_id: fizetes ? fizetes.fizetes_id : null,
-    berlet_id: berletId,
-  };
-
-  if (process.env.FRONTEND_FIZETES_URL) {
-    const url = new URL(process.env.FRONTEND_FIZETES_URL);
-    for (const [kulcs, ertek] of Object.entries(eredmeny)) {
-      if (ertek != null) url.searchParams.set(kulcs, ertek);
-    }
-    return res.redirect(url.toString());
-  }
-  res.json(eredmeny);
+  });
 });
 
 // ---------------------------------------------------------------------
@@ -446,7 +689,8 @@ async function nyitottFizetesVan(rendelesId) {
   );
 
   for (const ny of nyitottak) {
-    if (!ny.barion_payment_id) continue; // az indítás közben elakadt kísérlet
+    // Ha még nincs Barion PaymentId, a fizetés indítása félbeszakadhatott. Biztonságból nyitottnak tekintjük.
+    if (!ny.barion_payment_id) return true;
     try {
       const frissitett = await allapotFeldolgozas(ny.barion_payment_id);
       if (frissitett && NYITOTT_STATUSZOK.includes(frissitett.statusz)) return true;

@@ -1,0 +1,38 @@
+<div class="container min-vh-100 d-flex align-items-center justify-content-center py-4">
+  <div class="card sotet-kartya p-4 w-100" style="max-width: 420px">
+    <h1 class="h3 text-center mb-3">Elfelejtett jelszó</h1>
+
+    @if (kesz()) {
+      <div class="alert alert-success" role="alert">{{ kesz() }}</div>
+      <p class="small text-muted">A levélben lévő link 1 óráig érvényes. Nézd meg a levélszemét mappát is.</p>
+    } @else {
+      <p class="text-muted small">Add meg a fiókodhoz tartozó e-mail címet, és küldünk egy linket, amivel új jelszót állíthatsz be.</p>
+
+      @if (hiba()) {
+        <div class="alert alert-danger" role="alert">{{ hiba() }}</div>
+      }
+
+      <form [formRoot]="urlap" (submit)="kuld()">
+        <div class="mb-3">
+          <label for="email" class="form-label">E-mail cím</label>
+          <input
+            id="email"
+            type="email"
+            class="form-control sotet-input"
+            [formField]="urlap.email"
+          />
+
+          @if (urlap.email().touched() && urlap.email().invalid()) {
+            <div class="text-danger small">Adj meg egy érvényes e-mail címet.</div>
+          }
+        </div>
+
+        <button type="submit" class="btn masodlagos-gomb w-100" [disabled]="kuldes()">
+          {{ kuldes() ? 'Küldés...' : 'Link küldése' }}
+        </button>
+      </form>
+    }
+
+    <p class="text-center mt-3 link-kiemelt"><a routerLink="/login">Vissza a belépéshez</a></p>
+  </div>
+</div>

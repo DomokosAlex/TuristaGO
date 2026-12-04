@@ -1,0 +1,85 @@
+<div class="container py-5 latvanyossagok-oldal">
+  <h1 class="text-center mb-4 cim-szoveg">Látványosságok</h1>
+
+  <!-- Keresősáv -->
+  <div class="row justify-content-center mb-5">
+    <div class="col-12 col-md-8 col-lg-6">
+      <div class="input-group input-group-lg kereso-csoport">
+        <span class="input-group-text sotet-input-elem"><i class="bi bi-search"></i></span>
+        <input
+          type="search"
+          class="form-control sotet-input"
+          placeholder="Keresés név alapján…"
+          aria-label="Látványosság keresése név alapján"
+          [value]="kereses()"
+          (input)="kereses.set($any($event.target).value)"
+        />
+        @if (kereses()) {
+          <button
+            type="button"
+            class="btn törlés-gomb"
+            (click)="kereses.set('')"
+            aria-label="Keresés törlése"
+          >
+            ×
+          </button>
+        }
+      </div>
+      @if (kereses()) {
+        <div class="small talalat-szamlalo mt-2 text-center">{{ talalatok().length }} találat</div>
+      }
+    </div>
+  </div>
+
+  @if (latvanyossagokAdat.isLoading()) {
+    <p class="text-center allapot-szoveg">Betöltés...</p>
+  } @else if (latvanyossagokAdat.error()) {
+    <div class="alert alert-danger custom-alert" role="alert">{{ hiba() }}</div>
+  } @else {
+    <div class="row row-cols-1 row-cols-md-3 row-cols-lg-4 g-4 justify-content-center">
+      @for (l of talalatok(); track l.latvanyossag_id) {
+        @if (l.megjelenhet) {
+          <div class="col position-relative">
+            <div class="card h-100 text-center sotet-kartya shadow-sm">
+              @if (Szoveg_megjelenes(l.megjelenes_kezdete)) {
+                <span
+                  class="position-absolute badge rounded-pill border border-light bg-primary"
+                  style="top: 10px; right: 0px; rotate: 15deg; z-index: 2"
+                >
+                  ÚJ <br />látványosság
+                </span>
+                
+              }
+              <div class="kep-tarolo">
+                <img
+                  [src]="l.kep_url || 'no_image.webp'"
+                  alt="{{ l.megnevezes }}"
+                  class="card-img-top"
+                />
+              </div>
+              <div class="card-body d-flex flex-column">
+                <h5 class="card-title text-white fw-bold">{{ l.megnevezes }}</h5>
+                <p class="card-text cim-szoveg-kicsi mb-2">{{ l.tartozkodasi_cim }}</p>
+                <p class="card-text leiras-szoveg flex-grow-1">{{ l.leiras }}</p>
+                <a
+                  class="btn sotet-gomb mt-auto"
+                  [routerLink]="['/latvanyossag', l.latvanyossag_id]"
+                >
+                  Részletek →
+                </a>
+              </div>
+            </div>
+          </div>
+        }
+      } @empty {
+        <p class="text-center allapot-szoveg col-12">
+          {{
+            kereses()
+              ? 'Nincs a keresésnek megfelelő látványosság.'
+              : 'Nincs megjeleníthető látványosság.'
+          }}
+        </p>
+      }
+    </div>
+  }
+</div>

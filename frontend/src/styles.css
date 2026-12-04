@@ -1,0 +1,250 @@
+/* You can add global styles to this file, and also import other style files */
+@import 'bootstrap/dist/css/bootstrap.css';
+@import "bootstrap-icons/font/bootstrap-icons.css";
+
+:root {
+  --elsodleges: #38bdf8;
+  --masodlagos: #2563eb;
+  --szoveg: #f8fafc;
+  --halvany: #94a3b8;
+  --hatter: #080e15;
+  --kartya-hatter: rgba(15, 23, 42, 0.75);
+  --keret: rgba(56, 189, 248, 0.12);
+}
+
+html,
+body {
+  min-height: 100vh;
+  margin: 0;
+  background-color: var(--hatter) !important;
+  color: var(--szoveg) !important;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* ---------- Kártya ---------- */
+.sotet-kartya {
+  background: var(--kartya-hatter);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--keret);
+  border-radius: 1.5rem;
+  overflow-wrap: break-word;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Információs kártyák ---------- */
+
+.sotet-info-kartya {
+  background: rgba(3, 7, 18, 0.4);
+  border: 1px solid var(--keret);
+  color: var(--szoveg);
+  border-radius: 0.75rem;
+}
+
+/* ---------- Input mezők ---------- */
+.sotet-input {
+  background: rgba(3, 7, 18, 0.6);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--keret);
+  color: var(--szoveg);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  transition: all 0.2s ease;
+}
+
+.sotet-input-elem {
+  background: var(--kartya-hatter) !important;
+  backdrop-filter: blur(12px);
+  border: none !important;
+  color: var(--elsodleges) !important;
+}
+
+.sotet-input:focus {
+  background: rgba(3, 7, 18, 0.85);
+  border-color: var(--elsodleges);
+  box-shadow: 0 0 15px rgba(56, 189, 248, 0.2);
+  color: var(--szoveg);
+}
+
+.sotet-input::placeholder {
+  color: #64748b;
+}
+
+/* ---------- Select ---------- */
+select.form-select.sotet-input {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2338bdf8' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 16px 12px;
+}
+
+/* ---------- Gomb ---------- */
+.sotet-gomb {
+  background: var(--elsodleges);
+  color: #030712;
+  font-weight: 700;
+  border: none;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(56, 189, 248, 0.25);
+  transition: all 0.2s ease;
+}
+
+
+.sotet-gomb:hover:not(:disabled) {
+  background: #7dd3fc;
+  box-shadow: 0 6px 20px rgba(56, 189, 248, 0.4);
+  transform: translateY(-2px);
+}
+
+.sotet-gomb:disabled {
+  background: #0284c7;
+  opacity: 0.65;
+}
+
+.masodlagos-gomb {
+  background: transparent;
+  color: var(--elsodleges);
+  border: 1px solid var(--elsodleges);
+  border-radius: 10px;
+  font-weight: 600;
+  padding: 0.75rem 1.5rem;
+  transition: all 0.2s ease;
+}
+
+.masodlagos-gomb-megse {
+  background: transparent;
+  color: var(--halvany);
+  border: 1px solid var(--halvany);
+  border-radius: 10px;
+  font-weight: 600;
+  padding: 0.75rem 1.5rem;
+  transition: all 0.2s ease;
+}
+
+.masodlagos-gomb-megse:hover {
+  background: rgba(47, 47, 47, 0.6);
+  color: var(--szoveg);
+}
+
+.masodlagos-gomb:hover {
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--szoveg);
+}
+
+/* ---------- Linkek ---------- */
+.link-kiemelt {
+  color: var(--elsodleges);
+  text-decoration: none;
+  font-weight: 600;
+  transition: color 0.2s ease;
+}
+
+.link-kiemelt:hover {
+  color: #7dd3fc;
+  text-decoration: underline;
+}
+
+.link-vissza {
+  color: var(--halvany);
+  text-decoration: none;
+  font-size: 0.9rem;
+  transition: color 0.2s ease;
+}
+
+.link-vissza:hover {
+  color: var(--szoveg);
+}
+
+/* ---------- Hibaüzenet ---------- */
+.custom-alert {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+/* ---------- Cím ---------- */
+.sotet-cim {
+  color: var(--szoveg);
+}
+
+
+
+
+/* ---------- Bootstrap sötét téma a saját színeinkre ---------- */
+[data-bs-theme="dark"] {
+  --bs-body-bg: var(--hatter);
+  --bs-border-color: rgba(56, 189, 248, 0.12);
+  --bs-secondary-color: #94a3b8;
+  --bs-secondary-rgb: 148, 163, 184;
+}
+
+.modal-backdrop {
+  --bs-backdrop-bg: #020617;
+  --bs-backdrop-opacity: 0.75;
+}
+
+/* ---------- Táblázat ---------- */
+.sotet-tabla {
+  --bs-table-bg: transparent;
+  --bs-table-border-color: var(--keret);
+  --bs-table-hover-bg: rgba(56, 189, 248, 0.06);
+}
+
+.sotet-tabla thead th {
+  background-color: #0f172a;
+  color: var(--halvany);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ---------- Lista ---------- */
+.sotet-lista {
+  --bs-list-group-bg: transparent;
+  --bs-list-group-border-color: var(--keret);
+}
+
+/* ---------- Modal ---------- */
+.modal-sotet {
+  --bs-modal-header-border-color: var(--keret);
+  --bs-modal-footer-border-color: var(--keret);
+  background: rgba(10, 16, 28, 0.96);
+  border: 1px solid var(--keret);
+  border-radius: 1.25rem;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- Kisméretű gombok: a saját gombok paddingja ne írja felül ---------- */
+.btn-sm.masodlagos-gomb,
+.btn-sm.masodlagos-gomb-megse {
+  padding: 0.25rem 0.5rem;
+}
+
+.sotet-input.form-control-sm {
+  padding: 0.35rem 0.6rem;
+}
+
+
+
+.kek-gomb {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--elsodleges);
+  font-weight: 600;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 10px;
+  transition: all 0.2s ease;
+}
+
+.kek-gomb:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.25);
+  color: #7dd3fc;
+  border-color: var(--elsodleges);
+  box-shadow: 0 0 15px rgba(56, 189, 248, 0.2);
+  transform: translateY(-2px);
+}
+
+.kek-gomb:disabled {
+  opacity: 0.5;
+} 

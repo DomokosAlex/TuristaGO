@@ -1,0 +1,240 @@
+<div class="container mt-3">
+
+    @if (csoportTagok.isLoading()) {
+    <div class="text-center">
+        <div class="spinner-border" role="status"></div>
+    </div>
+    }
+
+    @if (hiba()) {
+    <div class="alert alert-danger" role="alert">{{ hiba() }}</div>
+    }
+
+    @if (mentesHiba()) { <div class="alert alert-danger">{{ mentesHiba() }}</div> }
+    @if (csoportTagok.value(); as csoport) {
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-start mb-3">
+        <div>
+            @if (vezetoE()) {
+            <form [formRoot]="urlap" class="col-md-6">
+                <input id="csoportnev" type="text" class="form-control sotet-input" [formField]="urlap.csoportnev" />
+
+                @if (urlap.csoportnev().touched() && urlap.csoportnev().invalid()) {
+                <small class="text-danger">A csoport neve kötelező.</small>
+                }
+
+                <button class="btn masodlagos-gomb btn-sm my-2" type="submit" [disabled]="urlap().submitting()">
+                    Módosítás
+                </button>
+
+                @if (vezetoE() && !egyeniE()) {
+                <button type="button" class="btn masodlagos-gomb" data-bs-toggle="modal"
+                    data-bs-target="#VezetoSzerepAtadasa">
+                    Vezetői szerep átadása
+                </button>
+                }
+            </form>
+            } @else {
+            <h2 class="mb-1">{{ csoport.csoport_nev }}</h2>
+            }
+
+            <span class="badge text-bg-secondary me-1">{{ csoport.csoport_kategoria }}</span>
+            <span class="badge text-bg-success">{{ csoport.allapot }}</span>
+        </div>
+
+        @if (vezetoE()) {
+        <div class="d-flex gap-2">
+            <button type="button" class="btn sotet-gomb" [disabled]="!vasarolhato()" (click)="RendelesInditas()">Berlet
+                vasarlasa</button>
+        </div>
+        }
+    </div>
+
+    @if (vezetoE() && !vasarolhato()) {
+    <div class="alert alert-warning">
+        Bérletet csak akkor vásárolhatsz, ha legalább egy aktív tag van a csoportban. Hívj meg valakit!
+    </div>
+    }
+
+    <!-- csoport adatai + vezeto -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card sotet-kartya h-100 text-light">
+                <div class="card-body">
+                    <h5 class="card-title">Csoport adatai</h5>
+                    <p class="card-text mb-1">Kategoria: {{ csoport.csoport_kategoria }}</p>
+                    <p class="card-text mb-1">Allapot: {{ csoport.allapot }}</p>
+                    <p class="card-text mb-1">Letrehozva: {{ csoport.letrehozva_datum | date: 'yyyy. MM. dd.' }}</p>
+                    <p class="card-text mb-0">Szerepem: {{ vezetoE() ? 'Vezeto' : 'Tag' }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card sotet-kartya h-100 text-light">
+                <div class="card-body">
+                    <h5 class="card-title">Vezeto</h5>
+                    <p class="card-text mb-1">{{ csoport.vezeto.vezeteknev }} {{ csoport.vezeto.keresztnev }}</p>
+                    <p class="card-text mb-0">Kedvezmeny: {{ csoport.vezeto.preferalt_kedvezmeny }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- tagok: csak csoportos csoportnal -->
+    @if (!egyeniE()) {
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="mb-0">Tagok ({{ csoport.tagok.length }})</h5>
+        @if (vezetoE()) {
+
+        <!-- tag meghivas -->
+        <button type="button" class="btn masodlagos-gomb" data-bs-toggle="modal" data-bs-target="#tagmeghivasmodal">
+            Tag meghivasa
+        </button>
+
+
+        }
+    </div>
+
+    <ul class="list-group">
+        @for (tag of csoport.tagok; track tag.felhasznalo_id) {
+        <li class="list-group-item d-flex sotet-info-kartya justify-content-between align-items-center">
+            <div>
+                <div>#{{tag.felhasznalo_id}} {{ tag.vezeteknev }} {{ tag.keresztnev }}</div>
+                <small>Kedvezmeny: {{ tag.preferalt_kedvezmeny }}</small>
+
+
+            </div>
+            <span>
+                @if (vezetoE()) {
+                <span class="badge me-2" [class]="allapotSzin(tag.tag_allapot)">{{ tag.tag_allapot }}</span>
+                }
+                <small class=" mx-3">{{ tag.csatlakozasi_ido | date: 'yyyy. MM. dd.' }}</small>
+                @if(tag.tag_allapot !== "kilepett" && vezetoE()){
+                <button class="btn btn-danger" (click)="MeghivoVisszavon(tag.felhasznalo_id)">X</button>
+                }
+
+                @if(tag.tag_allapot !== "kilepett" && !vezetoE()){
+                <button class="btn btn-danger" (click)="KilepCsoportbol()">X</button>
+                }
+
+            </span>
+        </li>
+        } @empty {
+        <li class="list-group-item">Még nincsenek tagok a csoportban.</li>
+        }
+    </ul>
+    }
+    <hr>
+
+    }
+    @if (aktivRendeles.value(); as Tetel) {
+    <div class="d-flex justify-content-between align-items-center my-4">
+        <h5 class="mb-0">Rendelés #{{ Tetel.rendeles_id }}</h5>
+        @if (vezetoE()) {
+        <div class="d-flex gap-2">
+            <button class="btn sotet-gomb" [routerLink]="['/fizetes', Tetel.rendeles_id]">Fizetés</button>
+            <button class="btn btn-danger" (click)="RendelesTorol(Tetel.rendeles_id)">Rendelés törlése</button>
+        </div>
+        }
+    </div>
+
+    <ul class="list-group my-1">
+        @for (adat of Tetel.teruletek; track adat.terulet_id) {
+        <li class="list-group-item d-flex justify-content-between align-items-center sotet-info-kartya">
+            <span>{{ adat.latvanyossag }} – {{ adat.terulet_megnevezes }}</span>
+            <span>{{ adat.terulet_ar }} Ft</span>
+            @if(vezetoE()){
+            <button class="btn btn-danger" (click)="TeruletTorol(Tetel.rendeles_id, adat.terulet_id)">Terulet
+                törlése</button>
+
+            }
+        </li>
+        } @empty {
+        <li class="list-group-item sotet-info-kartya">Még nincsenek területek a rendelésben.</li>
+        }
+    </ul>
+
+    <h5>Összesen: {{ Tetel.osszeg }} Ft</h5>
+    }
+
+    <!-- Tag Meghivas Modal -->
+    <div class="modal fade" id="tagmeghivasmodal" tabindex="-1" aria-labelledby="tagmeghivasmodalLabel"
+        aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content sotet-kartya text-light">
+                <form class="modal-content sotet-kartya text-light" [formRoot]="meghivoUrlap">
+
+                    <div class="modal-header">
+                        <h1 class="modal-title fs-5" id="tagmeghivasmodalLabel">
+                            Tag meghívása
+                        </h1>
+                    </div>
+
+                    <div class="modal-body">
+                        <label for="emailmeghivo" class="form-label">E-mail cím</label>
+
+                        <input id="emailmeghivo" type="email" class="form-control sotet-input"
+                            [formField]="meghivoUrlap.email" />
+
+                        @if (meghivoUrlap.email().touched() && meghivoUrlap.email().invalid()) {
+                        <small class="text-danger">
+                            Adj meg egy érvényes e-mail címet.
+                        </small>
+                        }
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn masodlagos-gomb-megse" data-bs-dismiss="modal">
+                            Mégse
+                        </button>
+
+                        <button type="submit" class="btn masodlagos-gomb" [disabled]="meghivoUrlap().submitting()">
+                            Meghívó küldése
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Vezetoi Szerep Atadasa Modal -->
+<div class="modal fade" id="VezetoSzerepAtadasa" tabindex="-1" aria-labelledby="VezetoSzerepAtadasaLabel"
+    aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content sotet-kartya text-light">
+            <form class="modal-content sotet-kartya text-light" [formRoot]="vezetoUrlap">
+
+                <div class="modal-header">
+                    <h1 class="modal-title fs-5" id="VezetoSzerepAtadasaLabel">
+                        Csoport vezetői szerep átadása
+                    </h1>
+                </div>
+
+                <div class="modal-body">
+                    <label for="atad" class="form-label">Új vezető felhasználói azonosítója</label>
+
+                    <input id="atad" type="text" inputmode="numeric" class="form-control sotet-input"
+                        [formField]="vezetoUrlap.ujVezetoId" />
+
+                    @if (vezetoUrlap.ujVezetoId().touched() && vezetoUrlap.ujVezetoId().invalid()) {
+                    <small class="text-danger">
+                        Adj meg egy érvényes, pozitív egész azonosítót.
+                    </small>
+                    }
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn masodlagos-gomb-megse" data-bs-dismiss="modal">
+                        Mégse
+                    </button>
+
+                    <button type="submit" class="btn masodlagos-gomb" [disabled]="vezetoUrlap().submitting()">
+                        Mentés
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

@@ -1,16 +1,3 @@
-//A Csoport létrehozásától
-// A vezető, TAg, kapcsolat és a hozzá tartozó jogok kezelése. 
-// Van lehetőség arra hogy a Vezető átruhháza  a vezetői szerépét eg tagra. 
-//Ha a csoport megszünik (törölt-akkor csak az állapota változik az ENUM) lesz akkor a tagokat ki lesznek léptetve a csoportból. 
-// de a többiek nem látják csak megmarad az adatbázisban 
-// CSak a vezető tudja kiválasztani melyik Látványosságot és annak melyik területére mennek. / a tagok csak a kedvezménytpust tudják kiválasztani.(csak a tag)
-//A vezető ki tudja léptetni a csoportból a tagot. (A tag saját maga is ki tud lépni. ) ez nem törlés hanem érték változás lesz.
-//A vezető meghivásának az állapota is változik(elutasitotra ha viszutasitja)enum('aktiv', 'fuggoben', 'kilepett', 'elutasitott');
-// a vezető joga a csoport nevének változtatása.
-// csoport állapoi : enum('aktiv', 'archivalt', 'torolt')
-
-
-
 // =====================================================================
 //  routes/csoport.js - Csoportok, tagok, meghívók (turista)
 //
@@ -23,9 +10,32 @@
 //  DELETE /api/csoport/:id                      megszüntetés: állapot 'torolt' (vezető, fo_admin)
 //  POST   /api/csoport/:id/tagok                tag meghívása email alapján   (vezető)
 //  DELETE /api/csoport/:id/tagok/:felhasznaloId tag kiléptetése               (vezető)
-//  PUT    /api/csoport/:id/meghivo              meghívó elfogadása / elutasítása (meghívott)
+//  PUT    /api/csoport/:id/meghivo              meghívó elfogadása / elutasítása (meghívott, az alkalmazásból)
+//  GET    /api/csoport/meghivo/valasz           válasz a meghívó LEVÉLBŐL (nyilvános, token a linkben)
+//  POST   /api/csoport/meghivo/valasz           ugyanez megerősítő oldalról (csak MEGHIVO_MEGEROSITES=igen esetén)
 //  PUT    /api/csoport/:id/kilepes              saját kilépés                 (tag)
 //  PUT    /api/csoport/:id/vezeto               vezetői szerep átadása        (vezető)
+//
+//  Áttekintés:
+//   - A vezető kezeli a csoportot: átnevezés, tagok meghívása / kiléptetése,
+//     vezetői szerep átadása egy aktív tagnak, rendelés (látványosság, terület).
+//   - A tagok csak a saját kedvezménytípusukat választják (felhasznalo.preferalt_kedvezmeny),
+//     és maguk is kiléphetnek. A meghívott elfogadhatja vagy elutasíthatja a meghívót.
+//   - Csoport állapotai: aktiv / archivalt / torolt;
+//     tagság állapotai: aktiv / fuggoben / kilepett / elutasitott.
+//
+//  E-mailes meghívó:
+//   - Meghíváskor a meghívott levelet kap "Elfogadom" / "Elutasítom" gombbal
+//     (services/emailek.js → meghivoEmail, háttérben).
+//   - A gombok egy egyszer használatos, MEGHIVO_LEJARAT_NAP napig (alap: 7) érvényes
+//     tokent visznek; az adatbázisban csak a hash-e van (csoport_tagok.meghivo_token_hash).
+//   - A levélből adott válasz UGYANAZOKAT a szabályokat követi, mint az alkalmazásból
+//     adott (meghivoValaszRogzites), az eredményt a backend egy HTML oldalon mutatja.
+//   - Bármelyik úton születik válasz, illetve kiléptetéskor / megszüntetéskor a token
+//     érvénytelen lesz. Újrameghívás új tokent (és új levelet) ad.
+//   - MEGHIVO_MEGEROSITES=igen: a link előbb egy megerősítő oldalt nyit, és csak az ott
+//     megnyomott gomb (POST) rögzíti a választ – ha egy levelező linkellenőrzője
+//     "megnyomná" helyetted a gombot. Alapból kikapcsolva: a gomb egyből válaszol.
 //
 //  Szabályok:
 //   - A vezető NEM szerepel a csoport_tagok táblában (a csoport.vezeto_felhasznalo_id jelöli).
@@ -37,27 +47,27 @@
 //   - Amíg a csoportnak ÉLŐ bérlete van, nem lehet új tagot felvenni.
 //   - A vezető nem léphet ki: előbb átadja a vezetést vagy megszünteti a csoportot.
 //   - A kedvezményt a felhasznalo.preferalt_kedvezmeny adja,
-//     a látványosság/terület választás a rendeles_fizetes.js-ben van.
+//     a látványosság/terület választás a rendeles.js-ben, a fizetés a rendeles_fizetes.js-ben van.
 // =====================================================================
 const express = require("express");
-const pool = require("../db");
+const crypto = require("crypto");
+const pool = require("../config/db");
 const auth = require("../middleware/auth");
 const authorize = require("../middleware/authorize");
 const { hibaValasz } = require("../utils/hiba");
+const { joId, joEmail } = require("../utils/ellenorzes");
+const { hash } = require("../utils/token");
+const { meghivoEmail, hatterben } = require("../services/emailek");
+const { eredmenyOldal, megerositoOldal } = require("../services/htmlOldalak");
 
 const router = express.Router();
 
 const KATEGORIAK = ["egyeni", "csoportos"];
-
-router.use(auth);
+const VALASZOK = ["elfogad", "elutasit"];
 
 // ---------------------------------------------------------------------
 //  Segédfüggvények
 // ---------------------------------------------------------------------
-
-function joId(ertek) {
-  return Number.isInteger(Number(ertek)) && Number(ertek) > 0;
-}
 
 // A csoport (ha nem törölt), különben undefined
 async function csoportBetolt(csoportId) {
@@ -91,6 +101,162 @@ async function vanEloBerlet(csoportId) {
   );
   return sorok.length > 0;
 }
+
+// Új meghívó token: a nyers token a levélbe megy, az adatbázisba csak a hash-e
+function ujMeghivoToken() {
+  const token = crypto.randomBytes(32).toString("hex");
+  const napok = Number(process.env.MEGHIVO_LEJARAT_NAP) || 7;
+  const lejarat = new Date(Date.now() + napok * 24 * 60 * 60 * 1000);
+  return { token, tokenHash: hash(token), lejarat };
+}
+
+// ---------------------------------------------------------------------
+//  A meghívóra adott válasz rögzítése – KÖZÖS az alkalmazásból (PUT /:id/meghivo)
+//  és a levélből (GET/POST /meghivo/valasz) érkező válasznak.
+//  Visszaad: { status, message } siker esetén, { status, error } hibánál.
+//  Sikeres válasz után a meghívó token érvénytelen lesz.
+// ---------------------------------------------------------------------
+async function meghivoValaszRogzites(csoportId, felhasznaloId, valasz) {
+  const csoport = await csoportBetolt(csoportId);
+  if (!csoport || csoport.allapot !== "aktiv") {
+    return { status: 404, error: "Ez a csoport már nem aktív, a meghívó nem érvényes." };
+  }
+  if ((await tagAllapot(csoport.csoport_id, felhasznaloId)) !== "fuggoben") {
+    return { status: 404, error: "Nincs függőben lévő meghívód ebbe a csoportba (lehet, hogy már válaszoltál)." };
+  }
+
+  if (valasz === "elutasit") {
+    await pool.query(
+      `UPDATE csoport_tagok
+          SET tag_allapot = 'elutasitott', meghivo_token_hash = NULL, meghivo_lejarat = NULL
+        WHERE csoport_id = ? AND felhasznalo_id = ?`,
+      [csoport.csoport_id, felhasznaloId]
+    );
+    return { status: 200, message: "Meghívó elutasítva", csoport_nev: csoport.csoport_nev };
+  }
+
+  if (await vanEloBerlet(csoport.csoport_id)) {
+    return { status: 409, error: "Amíg a csoport bérlete érvényes, nem lehet csatlakozni" };
+  }
+
+  await pool.query(
+    `UPDATE csoport_tagok
+        SET tag_allapot = 'aktiv', csatlakozasi_ido = NOW(), meghivo_token_hash = NULL, meghivo_lejarat = NULL
+      WHERE csoport_id = ? AND felhasznalo_id = ?`,
+    [csoport.csoport_id, felhasznaloId]
+  );
+  return { status: 200, message: "Csatlakoztál a csoporthoz", csoport_nev: csoport.csoport_nev };
+}
+
+// =====================================================================
+//  NYILVÁNOS: VÁLASZ A MEGHÍVÓ LEVÉLBŐL (nem kell bejelentkezni,
+//  a jogosultságot a linkben lévő egyszer használatos token adja)
+// =====================================================================
+
+// A token alapján a meghívó; hibánál { status, cim, uzenet } az oldalhoz
+async function meghivoTokenKeres(token) {
+  if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token)) {
+    return { status: 400, cim: "Hibás link", uzenet: "A meghívó link hibás vagy hiányos. Nyisd meg újra a levélből." };
+  }
+  const [sorok] = await pool.query(
+    `SELECT ct.csoport_id, ct.felhasznalo_id, c.csoport_nev, ct.meghivo_lejarat > NOW() AS ervenyes
+       FROM csoport_tagok ct
+       JOIN csoport c ON c.csoport_id = ct.csoport_id
+      WHERE ct.meghivo_token_hash = ?`,
+    [hash(token)]
+  );
+  if (!sorok.length) {
+    return {
+      status: 404,
+      cim: "A link már nem érvényes",
+      uzenet: "Erre a meghívóra már válaszoltál, vagy a csoport vezetője visszavonta.",
+    };
+  }
+  if (!sorok[0].ervenyes) {
+    return {
+      status: 410,
+      cim: "A meghívó lejárt",
+      uzenet: "Ez a meghívó lejárt. Az alkalmazásban még válaszolhatsz rá, vagy kérj új meghívót a csoport vezetőjétől.",
+    };
+  }
+  return sorok[0];
+}
+
+async function levelesValasz(token, valasz, res) {
+  const frontend = process.env.FRONTEND_URL || null;
+  try {
+    if (!VALASZOK.includes(valasz)) {
+      return res.status(400).send(eredmenyOldal({ cim: "Hibás link", uzenet: "Ismeretlen válasz.", siker: false, gombUrl: frontend }));
+    }
+    const meghivo = await meghivoTokenKeres(token);
+    if (meghivo.cim) {
+      return res.status(meghivo.status).send(eredmenyOldal({ ...meghivo, siker: false, gombUrl: frontend }));
+    }
+
+    const eredmeny = await meghivoValaszRogzites(meghivo.csoport_id, meghivo.felhasznalo_id, valasz);
+    if (eredmeny.error) {
+      return res.status(eredmeny.status).send(
+        eredmenyOldal({ cim: "Nem sikerült", uzenet: eredmeny.error, siker: false, gombUrl: frontend })
+      );
+    }
+
+    const elfogadva = valasz === "elfogad";
+    res.send(
+      eredmenyOldal({
+        cim: elfogadva ? "Csatlakoztál!" : "Meghívó elutasítva",
+        uzenet: elfogadva
+          ? `Mostantól a(z) ${meghivo.csoport_nev} csoport tagja vagy.`
+          : `Elutasítottad a(z) ${meghivo.csoport_nev} csoport meghívóját.`,
+        siker: true,
+        gombUrl: frontend,
+      })
+    );
+  } catch (err) {
+    console.error("Meghívó válasz hiba:", err);
+    res.status(500).send(eredmenyOldal({ cim: "Szerverhiba", uzenet: "Próbáld újra később.", siker: false, gombUrl: frontend }));
+  }
+}
+
+
+
+// ---------- A LEVÉL GOMBJA (GET) ----------
+// ?token=…&valasz=elfogad|elutasit
+// Alapból egyből rögzíti a választ; MEGHIVO_MEGEROSITES=igen esetén megerősítő oldalt ad.
+router.get("/meghivo/valasz", async (req, res) => {
+  const { token, valasz } = req.query;
+  if (process.env.MEGHIVO_MEGEROSITES !== "igen") return levelesValasz(token, valasz, res);
+
+  const frontend = process.env.FRONTEND_URL || null;
+  if (!VALASZOK.includes(valasz)) {
+    return res.status(400).send(eredmenyOldal({ cim: "Hibás link", uzenet: "Ismeretlen válasz.", siker: false, gombUrl: frontend }));
+  }
+  try {
+    const meghivo = await meghivoTokenKeres(token);
+    if (meghivo.cim) return res.status(meghivo.status).send(eredmenyOldal({ ...meghivo, siker: false, gombUrl: frontend }));
+    res.send(
+      megerositoOldal({
+        cim: valasz === "elfogad" ? "Meghívó elfogadása" : "Meghívó elutasítása",
+        uzenet: `Biztosan ${valasz === "elfogad" ? "csatlakozol" : "elutasítod"}: ${meghivo.csoport_nev}?`,
+        token,
+        valasz,
+      })
+    );
+  } catch (err) {
+    console.error("Meghívó válasz hiba:", err);
+    res.status(500).send(eredmenyOldal({ cim: "Szerverhiba", uzenet: "Próbáld újra később.", siker: false, gombUrl: frontend }));
+  }
+});
+
+// ---------- A MEGERŐSÍTŐ OLDAL GOMBJA (POST, űrlap) ----------
+router.post("/meghivo/valasz", express.urlencoded({ extended: false }), (req, res) => {
+  const { token, valasz } = req.body || {};
+  return levelesValasz(token, valasz, res);
+});
+
+// =====================================================================
+//  INNENTŐL MINDEN VÉGPONTHOZ BEJELENTKEZÉS KELL
+// =====================================================================
+router.use(auth);
 
 // ---------- SAJÁT CSOPORTJAIM ----------
 router.get("/", authorize("turista"), async (req, res) => {
@@ -168,6 +334,12 @@ router.get("/:id", authorize("turista"), async (req, res) => {
       [csoport.csoport_id, csoport.vezeto_felhasznalo_id, vezeto]
     );
 
+    // E-mail címet csak a vezető lát; a tagok egymásét (és a vezetőét) nem kapják meg.
+    if (!vezeto) {
+      delete vezetoAdat[0]?.email;
+      tagok.forEach((t) => delete t.email);
+    }
+
     res.json({ ...csoport, szerepem: vezeto ? "vezeto" : "tag", vezeto: vezetoAdat[0], tagok });
   } catch (err) {
     hibaValasz(res, err);
@@ -181,7 +353,7 @@ router.post("/", authorize("turista"), async (req, res) => {
   try {
     const { csoport_nev, csoport_kategoria } = req.body || {};
 
-    if (!csoport_nev || !csoport_nev.trim()) {
+    if (typeof csoport_nev !== "string" || !csoport_nev.trim()) {
       return res.status(400).json({ error: "Hiányzik a csoport neve" });
     }
     if (csoport_nev.length > 100) {
@@ -211,11 +383,15 @@ router.put("/:id", authorize("turista"), async (req, res) => {
     if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
 
     const { csoport_nev } = req.body || {};
-    if (!csoport_nev || !csoport_nev.trim()) {
+    if (typeof csoport_nev !== "string" || !csoport_nev.trim()) {
       return res.status(400).json({ error: "Hiányzik a csoport neve" });
     }
     if (csoport_nev.length > 100) {
       return res.status(400).json({ error: "A csoport neve legfeljebb 100 karakter lehet" });
+    }
+
+    if (csoport_nev.length < 1) {
+      return res.status(400).json({ error: "A csoport neve minimum 1 karakter lehet" });
     }
 
     const csoport = await csoportBetolt(req.params.id);
@@ -235,7 +411,7 @@ router.put("/:id", authorize("turista"), async (req, res) => {
   }
 });
 
-// ---------- ARCHIVÁLÁS (vezető) ----------
+// ---------- ARCHIVÁLÁS / VISSZAÁLLÍTÁS (vezető) ----------
 router.put("/:id/archivalas", authorize("turista"), async (req, res) => {
   try {
     if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
@@ -245,10 +421,15 @@ router.put("/:id/archivalas", authorize("turista"), async (req, res) => {
     if (csoport.vezeto_felhasznalo_id !== req.user.id) {
       return res.status(403).json({ error: "Csak a vezető archiválhatja a csoportot" });
     }
-    if (csoport.allapot === "archivalt") return res.status(409).json({ error: "A csoport már archivált" });
 
-    await pool.query("UPDATE csoport SET allapot = 'archivalt' WHERE csoport_id = ?", [csoport.csoport_id]);
-    res.json({ message: "Archiválva" });
+    const archivalt = csoport.allapot === "archivalt";
+    const ujAllapot = archivalt ? "aktiv" : "archivalt"; // archivált → aktív, aktív → archivált
+
+    await pool.query("UPDATE csoport SET allapot = ? WHERE csoport_id = ?", [
+      ujAllapot,
+      csoport.csoport_id,
+    ]);
+    res.json({ message: archivalt ? "Visszaállítva" : "Archiválva", allapot: ujAllapot });
   } catch (err) {
     hibaValasz(res, err);
   }
@@ -256,6 +437,7 @@ router.put("/:id/archivalas", authorize("turista"), async (req, res) => {
 
 // ---------- MEGSZÜNTETÉS (vezető vagy fo_admin) ----------
 // Nem valódi törlés: a csoport 'torolt' lesz, a tagok és a függő meghívók 'kilepett'-re állnak.
+// Az 'egyeni' csoportot csak a fo_admin szüntetheti meg.
 router.delete("/:id", authorize("turista", "fo_admin"), async (req, res) => {
   if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
 
@@ -263,7 +445,14 @@ router.delete("/:id", authorize("turista", "fo_admin"), async (req, res) => {
   try {
     const csoport = await csoportBetolt(req.params.id);
     if (!csoport) return res.status(404).json({ error: "Nincs ilyen csoport" });
-    if (req.user.szerepkor !== "fo_admin" && csoport.vezeto_felhasznalo_id !== req.user.id) {
+
+    const foAdmin = req.user.szerepkor === "fo_admin";
+
+    if (csoport.csoport_kategoria === "egyeni" && !foAdmin) {
+      return res.status(400).json({ error: "Egyéni csoport nem szüntethető meg" });
+    }
+
+    if (!foAdmin && csoport.vezeto_felhasznalo_id !== req.user.id) {
       return res.status(403).json({ error: "Csak a vezető szüntetheti meg a csoportot" });
     }
 
@@ -272,7 +461,8 @@ router.delete("/:id", authorize("turista", "fo_admin"), async (req, res) => {
 
     await kapcsolat.query("UPDATE csoport SET allapot = 'torolt' WHERE csoport_id = ?", [csoport.csoport_id]);
     const [kileptetett] = await kapcsolat.query(
-      `UPDATE csoport_tagok SET tag_allapot = 'kilepett'
+      `UPDATE csoport_tagok
+          SET tag_allapot = 'kilepett', meghivo_token_hash = NULL, meghivo_lejarat = NULL
         WHERE csoport_id = ? AND tag_allapot IN ('aktiv', 'fuggoben')`,
       [csoport.csoport_id]
     );
@@ -290,12 +480,14 @@ router.delete("/:id", authorize("turista", "fo_admin"), async (req, res) => {
 // ---------- TAG MEGHÍVÁSA (vezető) ----------
 // Body: { email }
 // Ha a felhasználó korábban kilépett / elutasított, a meglévő sor újra 'fuggoben' lesz.
+// A meghívott e-mailt kap "Elfogadom" / "Elutasítom" gombbal (háttérben; ha a levél
+// nem megy ki, a meghívó attól még él, és az alkalmazásban is elfogadható).
 router.post("/:id/tagok", authorize("turista"), async (req, res) => {
   try {
     if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
 
     const { email } = req.body || {};
-    if (!email || !email.includes("@")) {
+    if (!joEmail(email)) {
       return res.status(400).json({ error: "Érvényes email cím kell" });
     }
 
@@ -313,7 +505,7 @@ router.post("/:id/tagok", authorize("turista"), async (req, res) => {
     }
 
     const [meghivott] = await pool.query(
-      `SELECT f.felhasznalo_id
+      `SELECT f.felhasznalo_id, f.email, CONCAT(f.vezeteknev, ' ', f.keresztnev) AS nev
          FROM felhasznalo f JOIN szerepkor s ON s.szerepkor_id = f.szerepkor_id
         WHERE f.email = ? AND s.megnevezes = 'turista'`,
       [email]
@@ -329,20 +521,43 @@ router.post("/:id/tagok", authorize("turista"), async (req, res) => {
     if (allapot === "aktiv") return res.status(409).json({ error: "Már a csoport tagja" });
     if (allapot === "fuggoben") return res.status(409).json({ error: "Már meg van hívva" });
 
+    // Egyszer használatos token a levél gombjaihoz (az adatbázisba csak a hash-e kerül)
+    const { token, tokenHash, lejarat } = ujMeghivoToken();
+
     if (allapot) {
-      // korábban kilépett vagy elutasított → újrameghívás
+      // korábban kilépett vagy elutasított → újrameghívás (új token, a régi link érvénytelen)
       await pool.query(
-        `UPDATE csoport_tagok SET tag_allapot = 'fuggoben', csatlakozasi_ido = NULL
+        `UPDATE csoport_tagok
+            SET tag_allapot = 'fuggoben', csatlakozasi_ido = NULL,
+                meghivo_token_hash = ?, meghivo_lejarat = ?
           WHERE csoport_id = ? AND felhasznalo_id = ?`,
-        [csoport.csoport_id, meghivottId]
+        [tokenHash, lejarat, csoport.csoport_id, meghivottId]
       );
     } else {
-      await pool.query("INSERT INTO csoport_tagok (csoport_id, felhasznalo_id) VALUES (?, ?)", [
-        csoport.csoport_id,
-        meghivottId,
-      ]);
+      await pool.query(
+        `INSERT INTO csoport_tagok (csoport_id, felhasznalo_id, meghivo_token_hash, meghivo_lejarat)
+         VALUES (?, ?, ?, ?)`,
+        [csoport.csoport_id, meghivottId, tokenHash, lejarat]
+      );
     }
-    res.status(201).json({ message: "Meghívó elküldve", felhasznalo_id: meghivottId });
+
+    const [vezeto] = await pool.query(
+      "SELECT CONCAT(vezeteknev, ' ', keresztnev) AS nev FROM felhasznalo WHERE felhasznalo_id = ?",
+      [req.user.id]
+    );
+    hatterben(
+      meghivoEmail({
+        email: meghivott[0].email,
+        nev: meghivott[0].nev,
+        vezetoNev: vezeto[0].nev,
+        csoportNev: csoport.csoport_nev,
+        token,
+        lejarat,
+      }),
+      `meghívó: csoport_id=${csoport.csoport_id} → ${meghivott[0].email}`
+    );
+
+    res.status(201).json({ message: "Meghívó elküldve", felhasznalo_id: meghivottId, meghivo_lejarat: lejarat });
   } catch (err) {
     hibaValasz(res, err);
   }
@@ -366,7 +581,8 @@ router.delete("/:id/tagok/:felhasznaloId", authorize("turista"), async (req, res
     }
 
     const [eredmeny] = await pool.query(
-      `UPDATE csoport_tagok SET tag_allapot = 'kilepett'
+      `UPDATE csoport_tagok
+          SET tag_allapot = 'kilepett', meghivo_token_hash = NULL, meghivo_lejarat = NULL
         WHERE csoport_id = ? AND felhasznalo_id = ? AND tag_allapot IN ('aktiv', 'fuggoben')`,
       [csoport.csoport_id, req.params.felhasznaloId]
     );
@@ -377,42 +593,21 @@ router.delete("/:id/tagok/:felhasznaloId", authorize("turista"), async (req, res
   }
 });
 
-// ---------- MEGHÍVÓ ELFOGADÁSA / ELUTASÍTÁSA (meghívott) ----------
+// ---------- MEGHÍVÓ ELFOGADÁSA / ELUTASÍTÁSA (meghívott, az alkalmazásból) ----------
 // Body: { valasz: 'elfogad' | 'elutasit' }
+// Ugyanaz a logika, mint a levélből adott válasznál (meghivoValaszRogzites).
 router.put("/:id/meghivo", authorize("turista"), async (req, res) => {
   try {
     if (!joId(req.params.id)) return res.status(400).json({ error: "Hibás azonosító" });
 
     const { valasz } = req.body || {};
-    if (valasz !== "elfogad" && valasz !== "elutasit") {
+    if (!VALASZOK.includes(valasz)) {
       return res.status(400).json({ error: "A valasz értéke 'elfogad' vagy 'elutasit' lehet" });
     }
 
-    const csoport = await csoportBetolt(req.params.id);
-    if (!csoport || csoport.allapot !== "aktiv") return res.status(404).json({ error: "Nincs ilyen aktív csoport" });
-
-    if ((await tagAllapot(csoport.csoport_id, req.user.id)) !== "fuggoben") {
-      return res.status(404).json({ error: "Nincs függőben lévő meghívód ebbe a csoportba" });
-    }
-
-    if (valasz === "elutasit") {
-      await pool.query(
-        "UPDATE csoport_tagok SET tag_allapot = 'elutasitott' WHERE csoport_id = ? AND felhasznalo_id = ?",
-        [csoport.csoport_id, req.user.id]
-      );
-      return res.json({ message: "Meghívó elutasítva" });
-    }
-
-    if (await vanEloBerlet(csoport.csoport_id)) {
-      return res.status(409).json({ error: "Amíg a csoport bérlete érvényes, nem lehet csatlakozni" });
-    }
-
-    await pool.query(
-      `UPDATE csoport_tagok SET tag_allapot = 'aktiv', csatlakozasi_ido = NOW()
-        WHERE csoport_id = ? AND felhasznalo_id = ?`,
-      [csoport.csoport_id, req.user.id]
-    );
-    res.json({ message: "Csatlakoztál a csoporthoz" });
+    const eredmeny = await meghivoValaszRogzites(req.params.id, req.user.id, valasz);
+    if (eredmeny.error) return res.status(eredmeny.status).json({ error: eredmeny.error });
+    res.json({ message: eredmeny.message });
   } catch (err) {
     hibaValasz(res, err);
   }
@@ -463,7 +658,9 @@ router.put("/:id/vezeto", authorize("turista"), async (req, res) => {
     if ((await tagAllapot(csoport.csoport_id, uj_vezeto_id)) !== "aktiv") {
       return res.status(400).json({ error: "Csak aktív tagnak adható át a vezetés" });
     }
-
+    if (csoport.csoport_kategoria === "egyeni") {
+      return res.status(409).json({ error: "Egyéni csoportnál a vezetés nem adható át" });
+    }
     kapcsolat = await pool.getConnection();
     await kapcsolat.beginTransaction();
 

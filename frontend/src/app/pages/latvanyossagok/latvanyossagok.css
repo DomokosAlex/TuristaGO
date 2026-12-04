@@ -1,0 +1,66 @@
+
+/* ---------- Keresősáv stílusok ---------- */
+.kereso-csoport {
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4) !important;
+  border: 1px solid var(--keret);
+}
+
+.torles-gomb {
+  background: var(--kartya-hatter) !important;
+  border: none !important;
+  color: var(--halvany) !important;
+}
+.torles-gomb:hover {
+  color: #ffffff !important;
+}
+
+.talalat-szamlalo {
+  color: var(--halvany);
+}
+
+.kep-tarolo {
+  width: 100%;
+  height: 200px;
+  overflow: hidden;
+  background: #030712;
+}
+
+.card-img-top {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.sotet-kartya:hover .card-img-top {
+  transform: scale(1.05);
+}
+
+.cim-szoveg-kicsi {
+  color: var(--elsodleges);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.leiras-szoveg {
+  color: var(--halvany);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+/* ---------- Új badge ---------- */
+.uj-badge {
+  background: linear-gradient(135deg, #10b981, #059669) !important;
+  color: #ffffff;
+  font-weight: 700;
+  padding: 0.4rem 0.6rem;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+
+.allapot-szoveg {
+  color: var(--halvany);
+}

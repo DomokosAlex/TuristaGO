@@ -1,0 +1,85 @@
+<button type="button" [class]="gombOsztaly()" data-bs-toggle="modal" [attr.data-bs-target]="'#' + modalId" (click)="megnyit()">  {{ cim() }}
+</button>
+
+<div class="modal fade uzenet-modal" [id]="modalId" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content sotet-kartya">
+      <form [formRoot]="form">
+
+        <div class="modal-header">
+          <div class="d-flex align-items-center gap-3">
+            <div class="modal-ikon">
+              <i class="bi" [class.bi-envelope-paper]="mod() !== 'fo_adminnak'" [class.bi-send]="mod() === 'fo_adminnak'"></i>
+            </div>
+            <h2 class="modal-title h5 mb-0">{{ cim() }}</h2>
+          </div>
+          <button type="button" class="btn-close" aria-label="Bezárás" data-bs-dismiss="modal"></button>
+        </div>
+
+        <div class="modal-body">
+          <p class="modal-leiras">{{ leiras() }}</p>
+
+          @if (mod() === 'fo_admin_korlevel') {
+            <label class="form-label mod-label">Címzettek</label>
+            <div class="valaszto mb-4">
+              <div>
+                <input type="radio" id="c1"  value="latvanyossag_admin" [formField]="form.cimzettek" />
+                <label for="c1"><i class="bi bi-shield-check"></i> Látványosság adminok</label>
+              </div>
+              <div>
+                <input type="radio" id="c2"  value="dolgozo" [formField]="form.cimzettek" />
+                <label for="c2"><i class="bi bi-person-badge"></i> Dolgozók</label>
+              </div>
+              <div>
+                <input type="radio" id="c3"  value="mindketto" [formField]="form.cimzettek" />
+                <label for="c3"><i class="bi bi-people"></i> Mindkettő</label>
+              </div>
+            </div>
+          }
+
+          <div class="mb-3">
+            <label class="form-label mod-label" for="targy">Tárgy</label>
+            <input id="targy" class="form-control sotet-input"
+                   [class.is-invalid]="form.targy().invalid() && form.targy().touched()"
+                   [formField]="form.targy" placeholder="Pl. Fontos tájékoztatás" />
+          </div>
+
+          <div class="mb-1">
+            <label class="form-label mod-label" for="szoveg">Üzenet</label>
+            <textarea id="szoveg" class="form-control sotet-input" rows="7"
+                      [class.is-invalid]="form.szoveg().invalid() && form.szoveg().touched()"
+                      [formField]="form.szoveg" placeholder="Írd ide az üzenetet..."></textarea>
+          </div>
+          <div class="karakter-szamlalo">{{ form.szoveg().value().length }} / 5000</div>
+
+          @if (hiba()) {
+            <div class="custom-alert p-3 mt-3" role="alert">
+              <i class="bi bi-exclamation-triangle me-1"></i> {{ hiba() }}
+            </div>
+          }
+        </div>
+
+        <div class="modal-footer">
+          <button #bezarGomb type="button" class="btn masodlagos-gomb-megse" data-bs-dismiss="modal">Mégse</button>
+          <button type="submit" class="btn sotet-gomb px-4 py-2"
+                  [disabled]="!form().valid() || form().submitting()">
+            @if (form().submitting()) {
+              <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Küldés...
+            } @else {
+              <i class="bi bi-send me-1"></i> Küldés
+            }
+          </button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+</div>
+
+@if (siker()) {
+  <div class="siker-ertesites" role="status">
+    <i class="bi bi-check-circle-fill"></i>
+    <span class="flex-grow-1">{{ siker() }}</span>
+    <button type="button" class="btn-close" aria-label="Bezárás" (click)="siker.set(null)"></button>
+  </div>
+}

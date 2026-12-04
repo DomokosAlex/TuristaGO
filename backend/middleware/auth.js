@@ -1,12 +1,12 @@
 // =====================================================================
-//  middleware/auth.js – "KI VAGY?"
+//  middleware/auth.js – "KI VAGY?"  (bejelentkezés ellenőrzése)
 //
-//  A route ELŐTT fut le. Megnézi az Authorization fejlécet:
-//      Authorization: Bearer <accessToken>
-//  - ha a token jó   → req.user = { id, szerepkor }  és next() (mehet tovább)
-//  - ha nincs / rossz / lejárt → 401
+//  Az Authorization: Bearer <accessToken> fejlécből kiolvassa a tokent,
+//  ellenőrzi az aláírást és a lejáratot, majd kitölti a req.user-t:
+//    req.user = { id, szerepkor, iat, exp }
+//  (Az e-mail NINCS a tokenben – ha kell, az adatbázisból kell lekérni.)
 //
-//  Példa:  router.get("/me", auth, (req, res) => res.json(req.user));
+//  401 = hiányzó / érvénytelen / lejárt token
 // =====================================================================
 const jwt = require("jsonwebtoken");
 
@@ -19,7 +19,7 @@ function auth(req, res, next) {
   }
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET); // { id, szerepkor, iat, exp }
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
     next();
   } catch {
     res.status(401).json({ error: "Érvénytelen vagy lejárt token" });

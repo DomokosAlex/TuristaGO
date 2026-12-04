@@ -1,5 +1,3 @@
-// a dolgozó beolvassa a felhasználó QR Kódját.
-
 // =====================================================================
 //  routes/beolvasas.js – QR beolvasás a látványosság bejáratánál
 //                        (dolgozo)
@@ -22,10 +20,11 @@
 //  ki-be léphet: belépésenként új sor, a kilépés ugyanazt a sort módosítja.
 // =====================================================================
 const express = require("express");
-const pool = require("../db");
+const pool = require("../config/db");
 const auth = require("../middleware/auth");
 const authorize = require("../middleware/authorize");
 const { hibaValasz } = require("../utils/hiba");
+const { joDatum } = require("../utils/ellenorzes");
 
 const router = express.Router();
 router.use(auth, authorize("dolgozo"));
@@ -60,7 +59,7 @@ async function beosztasKeres(felhasznaloId, latvanyossagId) {
 }
 
 // A QR tokenhez tartozó bérlet és birtokos (vagy undefined)
-async function berletKeres(db, qrToken, zarolas = false) {
+async function berletKeres(db, qrToken, zarolas = false) { 
   const [sorok] = await db.query(
     `SELECT fb.felhasznalo_berlet_id, fb.felhasznalo_id,
             f.vezeteknev, f.keresztnev, f.foto_url, f.preferalt_kedvezmeny,
@@ -283,27 +282,6 @@ router.put("/kilepes", async (req, res) => {
     hibaValasz(res, err);
   }
 });
-
-// Érvényes ÉÉÉÉ-HH-NN dátum-e (pl. "2026-10-28")? A nem létező napot is kiszűri (pl. 2026-02-31).
-function joDatum(szoveg) {
-  if (typeof szoveg !== "string") return false; // ?datum=a&datum=b esetén tömb jönne
-
-  const reszek = szoveg.split("-");
-  if (reszek.length !== 3) return false;
-  if (reszek[0].length !== 4 || reszek[1].length !== 2 || reszek[2].length !== 2) return false;
-
-  // minden karakter számjegy legyen
-  for (const resz of reszek) {
-    for (const karakter of resz) {
-      if (karakter < "0" || karakter > "9") return false;
-    }
-  }
-
-  // létező nap-e: ha a Date "átcsúszik" (pl. 02-31 → 03-03), akkor nem
-  const [ev, ho, nap] = reszek.map(Number);
-  const d = new Date(Date.UTC(ev, ho - 1, nap));
-  return d.getUTCFullYear() === ev && d.getUTCMonth() === ho - 1 && d.getUTCDate() === nap;
-}
 
 // ---------- A LÁTVÁNYOSSÁG NAPLÓJA ----------
 // ?datum=2026-10-28 (alap: ma), ?latvanyossag_id= ha több beosztása van

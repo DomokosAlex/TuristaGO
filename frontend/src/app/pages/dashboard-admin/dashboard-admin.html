@@ -1,0 +1,262 @@
+<div class="container-fluid px-3 px-lg-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3">
+    <h1 class="h3 mb-0">Fő admin Dashboard</h1>
+    <div class="d-flex flex-wrap gap-2 align-items-start">
+      <!-- Körlevél: címzett = látványosság adminok / dolgozók / mindkettő -->
+      <app-uzenet-iras mod="fo_admin_korlevel" gombOsztaly="btn btn-primary" />
+      <a class="btn btn-outline-secondary" routerLink="/uzenetek">Üzenetek</a>
+      <a class="btn btn-outline-secondary" routerLink="/statisztika">Statisztika</a>
+    </div>
+  </div>
+  @if (latvanyossagSiker(); as uzenet) {
+    <div class="alert alert-success mt-3 mb-0">{{ uzenet }}</div>
+  }
+
+  <div class="row g-4 py-4">
+
+    <!-- ================= DOLGOZÓK ================= -->
+    <div class="col-12 col-xl-6">
+      <app-munkatars [nev]="munkatarsak.value() ?? []" />
+    </div>
+
+    <!-- ================= LÁTVÁNYOSSÁGOK ================= -->
+    <div class="col-12 col-xl-6">
+      @if (latvanyosagok.isLoading()) {
+        <div class="sotet-kartya panel text-center">
+          <div class="spinner-border text-info" role="status"></div>
+          <p class="halvany mt-3 mb-0">Betöltés...</p>
+        </div>
+      } @else if (latvanyosagok.error()) {
+        <div class="sotet-kartya panel">
+          <div class="jelzes hiba mb-0">Nem sikerült betölteni a látványosságokat.</div>
+        </div>
+      } @else {
+        <div class="sotet-kartya panel">
+          <div class="panel-fej d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h5 mb-0">Látványosságok</h2>
+            <button
+              type="button"
+              class="btn btn-sm kek-gomb"
+              data-bs-toggle="modal"
+              data-bs-target="#latvanyossagModal"
+              (click)="latvanyossagSiker.set(null)"
+            >
+              + Hozzáadás
+            </button>
+          </div>
+
+          <input
+            #keresLatv
+            type="search"
+            class="form-control sotet-input mb-3"
+            placeholder="Keresés név vagy cím alapján..."
+            (input)="latvanyossagKereses.set(keresLatv.value)"
+          />
+
+          <div class="table-responsive tabla-gorgeto">
+            <table class="table sotet-tabla table-hover align-middle mb-0">
+              <thead class="sticky-top">
+                <tr>
+                  <th>Megnevezés</th>
+                  <th>Cím</th>
+                  <th>Létszám</th>
+                  <th class="text-end">Módosítás</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (i of szurtLatvanyossagok(); track i.latvanyossag_id) {
+                  <tr [class.sor-aktiv]="i.megjelenhet" [class.sor-rejtett]="!i.megjelenhet">
+                    <td>
+                      <div class="d-flex align-items-center gap-3">
+                        <img class="latv-kep" [src]="i.kep_url || 'no_image.webp'" alt="" />
+                        <div>
+                          <div class="fw-semibold">{{ i.latvanyossagNev }}</div>
+                          @if (i.megjelenhet) {
+                            <span class="badge rounded-pill text-bg-success">Megjelenik</span>
+                          } @else {
+                            <span class="badge rounded-pill bg-narancs text-dark">Rejtett</span>
+                          }
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      {{ i.tartozkodasi_cim }}
+                      <div class="small halvany">{{ i.letrehozva_datum | date: 'yyyy.MM.dd.' }}</div>
+                    </td>
+                    <td class="small halvany">
+                      Adminok: {{ i.adminok.length }}<br />Dolgozók: {{ i.dolgozok.length }}
+                    </td>
+                    <td class="text-end">
+                      <button
+                        type="button"
+                        class="btn btn-sm text-dark sotet-gomb"
+                        data-bs-toggle="modal"
+                        data-bs-target="#latvanyossagModal"
+                        (click)="latvanyossagSzerkeszt(i)"
+                      >
+                        Módosítás
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="text-center halvany py-4">Nincs találat.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- ================= TURISTÁK (teljes szélesség) ================= -->
+    <div class="col-12">
+      <div class="sotet-kartya panel panel-lapos">
+        <div class="panel-fej d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 mb-0">
+            Turisták
+            <span class="badge rounded-pill text-bg-secondary ms-1">{{ szurtTuristak().length }}</span>
+          </h2>
+        </div>
+
+        @if (turistaHiba(); as h) {
+          <div class="jelzes hiba mb-3">{{ h }}</div>
+        }
+
+        <input
+          #keresTurista
+          type="search"
+          class="form-control sotet-input mb-3"
+          placeholder="Keresés név vagy email alapján..."
+          (input)="turistaKereses.set(keresTurista.value)"
+        />
+
+        <div class="table-responsive tabla-gorgeto tabla-nagy">
+          <table class="table sotet-tabla table-hover align-middle mb-0">
+            <thead class="sticky-top">
+              <tr>
+                <th>Turista</th>
+                <th>Email</th>
+                <th>Lakcím</th>
+                <th>Regisztrált</th>
+                <th>Állapot</th>
+                <th class="text-end">Művelet</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (i of szurtTuristak(); track i.felhasznalo_id) {
+                <tr [class.sor-halvany]="i.aktiv == 0">
+                  <td>
+                    <div class="d-flex align-items-center gap-3">
+                      <img class="turista-foto" [src]="i.foto_url" alt="" />
+                      <div class="fw-semibold">{{ i.vezeteknev }} {{ i.keresztnev }}</div>
+                    </div>
+                  </td>
+                  <td class="small halvany">{{ i.email }}</td>
+                  <td class="small">{{ i.lakcim || '—' }}</td>
+                  <td class="small halvany">{{ i.regisztracio_ideje | date: 'yyyy.MM.dd.' }}</td>
+                  <td>
+                    @if (i.aktiv == 1) {
+                      <span class="badge rounded-pill text-bg-success">Aktív</span>
+                    } @else {
+                      <span class="badge rounded-pill text-bg-secondary">Törölt</span>
+                    }
+                  </td>
+                  <td class="text-end">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [class.btn-outline-danger]="i.aktiv == 1"
+                      [class.btn-outline-success]="i.aktiv == 0"
+                      (click)="i.aktiv ? turistaTorles(i.felhasznalo_id) : turistaVisszaallit(i.felhasznalo_id)"
+                    >
+                      {{ i.aktiv ? 'Törlés' : 'Visszaállítás' }}
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6" class="text-center halvany py-4">Nincs találat.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FELUGRÓ: LÁTVÁNYOSSÁG (felvétel + módosítás) ================= -->
+  <div
+    id="latvanyossagModal"
+    class="modal"
+    tabindex="-1"
+    aria-labelledby="latv-cim"
+    aria-hidden="true"
+    (hidden.bs.modal)="latvanyossagAlaphelyzet()"
+  >
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content modal-sotet">
+              <form [formRoot]="latvanyossagForm">
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="latv-cim">
+              {{ szerkesztettLatvanyossagId() === null ? 'Látványosság hozzáadása' : 'Látványosság módosítása' }}
+            </h2>
+            <button
+              type="button"
+              class="btn-close"
+              aria-label="Bezárás"
+              data-bs-dismiss="modal"
+            ></button>
+          </div>
+
+          <div class="modal-body">
+            <div class="row g-3">
+              <div class="col-12">
+                <input class="form-control sotet-input" [formField]="latvanyossagForm.megnevezes" placeholder="Megnevezés" />
+              </div>
+              <div class="col-12">
+                <input class="form-control sotet-input" [formField]="latvanyossagForm.tartozkodasi_cim" placeholder="Tartózkodási cím" />
+              </div>
+              <div class="col-12">
+                <textarea class="form-control sotet-input" rows="3" [formField]="latvanyossagForm.leiras" placeholder="Leírás"></textarea>
+              </div>
+            </div>
+
+            @if (latvanyossagHiba()) {
+              <div class="jelzes hiba mt-3 mb-0">{{ latvanyossagHiba() }}</div>
+            }
+          </div>
+
+          <div class="modal-footer justify-content-between">
+            <div>
+              @if (szerkesztettLatvanyossagId() !== null) {
+                <button
+                  type="button"
+                  class="btn btn-outline-danger"
+                  [disabled]="latvanyossagForm().submitting()"
+                  (click)="latvanyossagTorles()"
+                >
+                  Törlés
+                </button>
+              }
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" #latvanyossagBezar class="btn btn-secondary" data-bs-dismiss="modal">
+                Mégsem
+              </button>
+              <button
+                class="btn btn-primary"
+                type="submit"
+                [disabled]="!latvanyossagForm().valid() || latvanyossagForm().submitting()"
+              >
+                {{ szerkesztettLatvanyossagId() === null ? 'Felvétel' : 'Mentés' }}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

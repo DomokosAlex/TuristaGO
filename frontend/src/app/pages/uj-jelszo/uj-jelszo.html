@@ -1,0 +1,41 @@
+ <div class="container min-vh-100 d-flex align-items-center justify-content-center py-4">
+      <div class="card shadow-sm p-4 w-100" style="max-width: 440px">
+        @if (link.isLoading()) {
+          <p class="text-center text-muted mb-0">Link ellenőrzése...</p>
+        } @else if (!link.value()?.ervenyes) {
+          <h1 class="h4 text-center mb-3">A link nem érvényes</h1>
+          <div class="alert alert-warning">A link lejárt, már felhasználták, vagy hibás. Kérj újat.</div>
+          <a class="btn btn-primary w-100 mb-2" routerLink="/elfelejtett-jelszo">Új link kérése</a>
+          <p class="small text-muted mb-0">Ha meghívót kaptál, kérd meg az adminodat, hogy küldje újra.</p>
+        } @else if (kesz()) {
+          <h1 class="h4 text-center mb-3">Kész</h1>
+          <div class="alert alert-success">{{ kesz() }}</div>
+          <a class="btn btn-primary w-100" routerLink="/login">Belépés</a>
+        } @else {
+          <h1 class="h4 text-center mb-1">{{ meghivo() ? 'Fiók aktiválása' : 'Új jelszó beállítása' }}</h1>
+          <p class="text-center text-muted small mb-3">{{ link.value()?.nev }} · {{ link.value()?.email }}</p>
+          @if (meghivo()) {
+            <p class="small">Felvettek a TuristaGo rendszerbe. Állítsd be a jelszavadat – ezzel a fiókod aktív lesz, és be tudsz lépni.</p>
+          }
+          @if (hiba()) {
+            <div class="alert alert-danger">{{ hiba() }}</div>
+          }
+          <form [formGroup]="urlap" (ngSubmit)="ment()" novalidate>
+            <div class="mb-3">
+              <label class="form-label" for="j1">Jelszó (min. 6 karakter)</label>
+              <input id="j1" type="password" class="form-control" formControlName="jelszo" autocomplete="new-password" />
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="j2">Jelszó még egyszer</label>
+              <input id="j2" type="password" class="form-control" formControlName="jelszo2" autocomplete="new-password" />
+              @if (urlap.errors?.['nemEgyezik'] && urlap.controls.jelszo2.touched) {
+                <div class="text-danger small">A két jelszó nem egyezik.</div>
+              }
+            </div>
+            <button type="submit" class="btn btn-primary w-100" [disabled]="kuldes()">
+              {{ kuldes() ? 'Mentés...' : 'Jelszó mentése' }}
+            </button>
+          </form>
+        }
+      </div>
+    </div>

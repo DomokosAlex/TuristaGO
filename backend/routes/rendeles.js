@@ -1,6 +1,8 @@
 // =====================================================================
 //  routes/rendeles.js – Rendelések és a rendelés területei (turista)
-//
+//  GET    /api/rendeles/sajat-folyamatban        bővíthető rendeléseim  (vezető)
+//  GET    /api/rendeles?csoport_id=5             a csoport rendelései            (vezető, aktív tag)
+//                                                (?mind=1 → a törölteket is)
 //  POST   /api/rendeles                          új rendelés a csoporthoz        (vezető)
 //  GET    /api/rendeles/:id                      rendelés + területek + összeg   (vezető, aktív tag)
 //  DELETE /api/rendeles/:id                      rendelés törlése: 'torolt'      (vezető)
@@ -17,10 +19,11 @@
 //   - Fizetés: POST /api/fizetes/rendeles/:id (rendeles_fizetes.js).
 // =====================================================================
 const express = require("express");
-const pool = require("../db");
+const pool = require("../config/db");
 const auth = require("../middleware/auth");
 const authorize = require("../middleware/authorize");
 const { hibaValasz } = require("../utils/hiba");
+const { joId } = require("../utils/ellenorzes");
 const { osszegFrissites } = require("../utils/osszeg");
 const { nyitottFizetesVan, NYITOTT_STATUSZOK } = require("./rendeles_fizetes");
 
@@ -30,10 +33,6 @@ router.use(auth, authorize("turista"));
 // ---------------------------------------------------------------------
 //  Segédfüggvények
 // ---------------------------------------------------------------------
-
-function joId(ertek) {
-  return Number.isInteger(Number(ertek)) && Number(ertek) > 0;
-}
 
 // A rendelés + csoport adatai (ha a csoport nem törölt), különben undefined
 async function rendelesBetolt(db, rendelesId, zarolas = false) {
@@ -76,6 +75,66 @@ async function modosithatoE(rendeles, felhasznaloId) {
   return null;
 }
 
+// ---------- SAJÁT, BŐVÍTHETŐ RENDELÉSEIM (vezető) ----------
+// A 'folyamatban' rendelések azokban az aktív csoportokban, amelyeket én vezetek
+router.get("/sajat-folyamatban", async (req, res) => {
+  try {
+    const [sorok] = await pool.query(
+      `SELECT r.rendeles_id, r.csoport_id, c.csoport_nev, r.osszeg,
+              (SELECT COUNT(*) FROM rendeles_teruletei rt
+                WHERE rt.rendeles_id = r.rendeles_id) AS terulet_db
+         FROM rendeles r
+         JOIN csoport c ON c.csoport_id = r.csoport_id
+        WHERE c.vezeto_felhasznalo_id = ?
+          AND c.allapot = 'aktiv'
+          AND r.allapot = 'folyamatban'
+        ORDER BY c.csoport_nev`,
+      [req.user.id]
+    );
+    res.json(sorok.map((r) => ({ ...r, osszeg: Number(r.osszeg), terulet_db: Number(r.terulet_db) })));
+  } catch (err) {
+    hibaValasz(res, err);
+  }
+});
+
+// ---------- A CSOPORT RENDELÉSEI (vezető, aktív tag) ----------
+// Query: ?csoport_id=5  (kötelező), ?mind=1 → a 'torolt' rendeléseket is
+// A frontend ebből találja meg újra a folyamatban lévő rendelést (pl. oldalfrissítés után).
+// Az összeget itt NEM számoljuk újra (a részletek: GET /api/rendeles/:id).
+router.get("/", async (req, res) => {
+  try {
+    const csoportId = req.query.csoport_id;
+    if (!joId(csoportId)) return res.status(400).json({ error: "Hiányzó vagy hibás csoport_id" });
+    const mind = req.query.mind === "1";
+
+    // Csak a vezető vagy egy aktív tag láthatja (más csoportjáról nem derül ki, hogy létezik)
+    const [jog] = await pool.query(
+      `SELECT 1 FROM csoport c
+        WHERE c.csoport_id = ? AND c.allapot <> 'torolt'
+          AND (c.vezeto_felhasznalo_id = ?
+               OR EXISTS (SELECT 1 FROM csoport_tagok ct
+                           WHERE ct.csoport_id = c.csoport_id AND ct.felhasznalo_id = ?
+                             AND ct.tag_allapot = 'aktiv'))`,
+      [csoportId, req.user.id, req.user.id]
+    );
+    if (!jog.length) return res.status(404).json({ error: "Nincs ilyen csoport" });
+
+    const [sorok] = await pool.query(
+      `SELECT r.rendeles_id, r.csoport_id, r.allapot, r.osszeg,
+              (SELECT COUNT(*) FROM rendeles_teruletei rt WHERE rt.rendeles_id = r.rendeles_id) AS terulet_db,
+              b.berlet_id
+         FROM rendeles r
+         LEFT JOIN berlet b ON b.rendeles_id = r.rendeles_id
+        WHERE r.csoport_id = ? AND (? OR r.allapot <> 'torolt')
+        ORDER BY r.rendeles_id DESC`,
+      [csoportId, mind]
+    );
+    res.json(sorok.map((r) => ({ ...r, osszeg: Number(r.osszeg), terulet_db: Number(r.terulet_db) })));
+  } catch (err) {
+    hibaValasz(res, err);
+  }
+});
+
 // ---------- ÚJ RENDELÉS (csak a vezető) ----------
 // Body: { csoport_id }
 router.post("/", async (req, res) => {
@@ -92,7 +151,25 @@ router.post("/", async (req, res) => {
     if (csoport.vezeto_felhasznalo_id !== req.user.id) {
       return res.status(403).json({ error: "Csak a csoport vezetője rendelhet" });
     }
+
     if (csoport.allapot !== "aktiv") return res.status(409).json({ error: "A csoport archivált" });
+
+    // csoportos csoportnál kell legalább 1 aktív tag a vezetőn kívül
+    if (csoport.csoport_kategoria === "csoportos") {
+      const [[{ db }]] = await pool.query(
+        `SELECT COUNT(*) AS db
+           FROM csoport_tagok
+          WHERE csoport_id = ?
+            AND tag_allapot = 'aktiv'
+            AND felhasznalo_id <> ?`,
+        [csoport_id, csoport.vezeto_felhasznalo_id]
+      );
+      if (db < 1) {
+        return res.status(409).json({
+          error: "Rendelést csak akkor adhatsz le, ha legalább egy aktív tag van a csoportban",
+        });
+      }
+    }
 
     const [folyamatban] = await pool.query(
       "SELECT rendeles_id FROM rendeles WHERE csoport_id = ? AND allapot = 'folyamatban'",

@@ -1,0 +1,64 @@
+<div class="container min-vh-100 d-flex align-items-center justify-content-center py-5">
+  <div class="card p-4 w-100 sotet-kartya shadow-lg" style="max-width: 420px">
+    <h1 class="h3 text-center mb-4 text-white fw-bold">Belépés</h1>
+
+    @if (hiba()) {
+      <div class="alert custom-alert mb-4" role="alert">{{ hiba() }}</div>
+    }
+
+    <form [formRoot]="urlap" (submit)="belepes($event)" novalidate>
+      <div class="mb-3">
+        <label for="email" class="form-label text-light">E-mail cím</label>
+        <input
+          id="email"
+          type="email"
+          class="form-control sotet-input"
+          [formField]="urlap.email"
+          placeholder="pelda@email.hu"
+        />
+        @if (urlap.email().touched() && urlap.email().invalid()) {
+          <div class="text-danger small mt-1">
+            Adj meg egy érvényes e-mail címet.
+          </div>
+        }
+      </div>
+
+      <div class="mb-4">
+        <label for="jelszo" class="form-label text-light">Jelszó</label>
+        <input
+          id="jelszo"
+          type="password"
+          class="form-control sotet-input"
+          [formField]="urlap.jelszo"
+          placeholder="••••••••"
+        />
+        @if (urlap.jelszo().touched() && urlap.jelszo().invalid()) {
+          <div class="text-danger small mt-1">Kötelező mező.</div>
+        }
+      </div>
+
+      <button
+        type="submit"
+        class="btn sotet-gomb w-100 py-2 mb-3"
+        [disabled]="kuldes()"
+      >
+        {{ kuldes() ? 'Belépés...' : 'Belépek' }}
+      </button>
+    </form>
+
+    <div class="text-center mt-2">
+      <p class="mb-2 text-secondary">
+        Nincs még fiókod?
+        <a routerLink="/regisztracio" class="link-kiemelt">Regisztrálj</a>
+      </p>
+      <p class="mb-2">
+        <a routerLink="/elfelejtett-jelszo" class="link-vissza">
+          Elfelejtettem a jelszót
+        </a>
+      </p>
+      <p class="mb-0">
+        <a routerLink="/" class="link-vissza">Vissza a főoldalra</a>
+      </p>
+    </div>
+  </div>
+</div>
