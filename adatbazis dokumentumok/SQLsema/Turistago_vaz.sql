@@ -5,9 +5,6 @@ CREATE DATABASE IF NOT EXISTS `turistago`
 
 USE `turistago`;
 
-SET NAMES utf8mb4;
-SET time_zone = '+00:00';
-
 
 -- ============================================================================
 --  1. ALAPTÁBLÁK (más táblára nem hivatkoznak)
