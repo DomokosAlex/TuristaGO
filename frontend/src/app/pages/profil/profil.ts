@@ -35,7 +35,7 @@ export class Profil {
     lakcim: '',
     regi_jelszo: '',
     uj_jelszo: '',
-    preferalt_kedvezmeny: '' as Kedvezmeny | ''
+    preferalt_kedvezmeny: '' as Kedvezmeny | '',
   });
 
   // Signal Forms + validáció
@@ -49,24 +49,22 @@ export class Profil {
     minLength(schema.uj_jelszo, 6);
   });
 
-  constructor() {
-    // Ha megjöttek a profiladatok, beírjuk őket az űrlap modelljébe
-    effect(() => {
-      const p = this.profilAdat.value();
+  
+  // Ha megjöttek a profiladatok, beírjuk őket az űrlap modelljébe
+  protected readonly profilAdatSzinkronizalas = effect(() => {
+    const p = this.profilAdat.value();
 
-      if (p) {
-        this.profilModell.update((adatok) => ({
-          ...adatok,
-          vezeteknev: p.vezeteknev,
-          keresztnev: p.keresztnev,
-          email: p.email,
-          lakcim: p.lakcim,
-          preferalt_kedvezmeny: p.preferalt_kedvezmeny ?? '',
-        }));
-      }
-    });
-  }
-
+    if (p) {
+      this.profilModell.update((adatok) => ({
+        ...adatok,
+        vezeteknev: p.vezeteknev,
+        keresztnev: p.keresztnev,
+        email: p.email,
+        lakcim: p.lakcim,
+        preferalt_kedvezmeny: p.preferalt_kedvezmeny ?? '',
+      }));
+    }
+  });
   // Megnézi, hogy egy mező hibás-e és a felhasználó már érintette-e
   protected hibas(
     mezo: 'vezeteknev' | 'keresztnev' | 'email' | 'lakcim' | 'regi_jelszo' | 'uj_jelszo',

@@ -59,18 +59,15 @@ export class Csoportadatok {
       },
     },
   );
+  protected readonly csoportNevSzinkronizalas = effect(() => {
+    const csoport = this.csoportTagok.value();
 
-  constructor() {
-    effect(() => {
-      const csoport = this.csoportTagok.value();
-
-      if (csoport) {
-        this.urlap().reset({
-          csoportnev: csoport.csoport_nev,
-        });
-      }
-    });
-  }
+    if (csoport) {
+      this.urlap().reset({
+        csoportnev: csoport.csoport_nev,
+      });
+    }
+  });
 
   /* ---------- Tag meghívása ---------- */
 

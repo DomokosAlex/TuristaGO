@@ -4,13 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-  "test": "echo \"Error: no test specified\" && exit 1",
-  "start": "concurrently \"npm run start:backend\" \"npm run start:frontend\"",
-  "local": "concurrently \"npm run start:backend\" \"npm run local:frontend\"",
-  "start:frontend": "npm start --prefix frontend",
-  "local:frontend": "npm run local --prefix frontend",
-  "start:backend": "npm run dev --prefix backend"
-},
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "concurrently \"npm run start:backend\" \"npm run start:frontend\"",
+    "local": "concurrently \"npm run start:backend\" \"npm run local:frontend\"",
+    "start:frontend": "npm start --prefix frontend",
+    "local:frontend": "npm run local --prefix frontend",
+    "start:backend": "npm run dev --prefix backend"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/KovacsMilan12454848/TGO.git"
@@ -23,5 +23,8 @@
   "homepage": "https://github.com/KovacsMilan12454848/TGO#readme",
   "devDependencies": {
     "concurrently": "^10.0.7"
+  },
+  "dependencies": {
+    "qr-scanner": "^1.4.2"
   }
 }

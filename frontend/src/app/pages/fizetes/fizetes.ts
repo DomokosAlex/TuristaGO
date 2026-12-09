@@ -63,22 +63,18 @@ export class Fizetes {
 
   private frissitesekSzama = 0;
 
-  constructor() {
-    // Amíg van folyamatban lévő fizetési kísérlet, néhány másodpercenként újratölti a listát
-    // (legfeljebb MAX_FRISSITES alkalommal).
-    // Újra lefut, amikor a lista vagy a betöltési állapot megváltozik.
-    // Az onCleanup törli a függőben lévő időzítőt (akkor is, ha a komponens megsemmisül).
-    effect((onCleanup) => {
-      if (!this.nyitottKiserlet() || this.kiserletek.isLoading()) return;
-      if (this.frissitesekSzama >= MAX_FRISSITES) return;
+  // Amíg van folyamatban lévő fizetési kísérlet, néhány másodpercenként újratölti a listát
+  // (legfeljebb MAX_FRISSITES alkalommal).
+  protected readonly automatikusFrissites = effect((onCleanup) => {
+    if (!this.nyitottKiserlet() || this.kiserletek.isLoading() || this.kifizetve() || this.torolt()) return;
+    if (this.frissitesekSzama >= MAX_FRISSITES) return;
 
-      const idozito = setTimeout(() => {
-        this.frissitesekSzama++;
-        this.kiserletek.reload();
-      }, FRISSITES_MS);
-      onCleanup(() => clearTimeout(idozito));
-    });
-  }
+    const idozito = setTimeout(() => {
+      this.frissitesekSzama++;
+      this.kiserletek.reload();
+    }, FRISSITES_MS);
+    onCleanup(() => clearTimeout(idozito));
+  });
 
   // Manualis frissitesi gomb: frissits es kezd ujra az auto ellenorzest
   protected frissites(): void {
