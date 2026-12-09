@@ -1,22 +1,9 @@
--- ============================================================================
---  TuristaGo – adatbázis váz (csak szerkezet, adatok nélkül)
---  Cél: MariaDB 11.x / MySQL 8.x
---  Karakterkészlet: utf8mb4, ütköztetés: utf8mb4_hungarian_ci
---
---  Felépítés:
---    1. Adatbázis létrehozása
---    2. Táblák függőségi sorrendben (a hivatkozott tábla mindig előbb jön)
---       PRIMARY KEY, UNIQUE, indexek és FOREIGN KEY-ek közvetlenül a táblában
--- ============================================================================
 
 CREATE DATABASE IF NOT EXISTS `turistago`
   DEFAULT CHARACTER SET utf8mb4
   DEFAULT COLLATE utf8mb4_hungarian_ci;
 
 USE `turistago`;
-
-SET NAMES utf8mb4;
-SET time_zone = '+00:00';
 
 
 -- ============================================================================
