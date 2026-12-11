@@ -1,9 +1,18 @@
-<nav class="navbar navbar-expand-lg sotet-navbar">
+<nav class="navbar navbar-expand-lg sotet-navbar w-100">
   <div class="container">
 
-    <img src="/MOBIL.svg" alt="" class="logo" />
 
-    <a class="navbar-brand text-light" routerLink="/">TuristaGo</a>
+    <a class="navbar-brand text-light" routerLink="/">
+
+      <div class="d-flex justify-content-between">
+        <img id="LogoMobil" src="/navbarlogo.svg" alt="Mobil Logo" class="logo" />
+        
+        <div class="d-flex align-items-center">
+         <img id="LogoText"src="/TuristaGOTextLogo.svg" alt="Text Logo" class="logo" />
+        </div>
+      </div>
+
+    </a>
 
     <!-- Burger button -->
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent"
@@ -42,11 +51,11 @@
         }
         @case ('latvanyossag_admin') {
 
-         <li class="nav-item">
+        <li class="nav-item">
           <a class="nav-link navbar-gomb" routerLink="/dashboard_Latvany" routerLinkActive="active">Dashboard</a>
         </li>
 
-       
+
 
         <li class="nav-item">
           <a class="nav-link navbar-gomb" routerLink="/uzenetek" routerLinkActive="active">Üzenetek</a>
@@ -59,7 +68,7 @@
           <a class="nav-link navbar-gomb" routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
         </li>
 
-        
+
 
         <li class="nav-item">
           <a class="nav-link navbar-gomb" routerLink="/uzenetek" routerLinkActive="active">Üzenetek</a>
@@ -75,7 +84,7 @@
       <ul class="navbar-nav ms-auto align-items-lg-center">
 
         @if (auth.bejelentkezett()) {
-             <!--     <li class="nav-item">
+        <!--     <li class="nav-item">
           <a class="nav-link navbar-gomb" >
             {{ kiirato_nev()}}
           </a>
@@ -131,7 +140,8 @@
     <div class="modal-content sotet-kartya text-light">
       <div class="modal-header">
         <h1 class="modal-title fs-5" id="ErtesitesekModalLabel">Értesítések</h1>
-        <button type="button" class="btn-close" style="filter: invert(1);" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" style="filter: invert(1);" data-bs-dismiss="modal"
+          aria-label="Close"></button>
       </div>
       <div class="modal-body">
         @if (!uzenetek.value().length && !(auth.szerepkor() === 'turista' && ertesitesek.value().length)) {
@@ -145,14 +155,16 @@
           <div class="fw-semibold">Csoportmeghívó: {{ i.csoport_nev }}</div>
           <div class="small mb-2">Meghívó: {{ i.vezeto_vezeteknev }} {{ i.vezeto_keresztnev }}</div>
           <button class="btn sotet-gomb me-2" (click)="MeghivoVelemenyMetod('elfogad', i.csoport_id)">Elfogad</button>
-          <button class="btn btn-sm masodlagos-gomb-megse" (click)="MeghivoVelemenyMetod('elutasit', i.csoport_id)">Elutasít</button>
+          <button class="btn btn-sm masodlagos-gomb-megse"
+            (click)="MeghivoVelemenyMetod('elutasit', i.csoport_id)">Elutasít</button>
         </div>
         }
         }
 
         <!-- Körlevelek, üzenetek -->
         @for (u of uzenetek.value(); track u.id) {
-        <div class="border rounded p-2 mb-2" [class.border-primary]="!u.olvasva" role="button" (click)="uzenetMegnyit(u)">
+        <div class="border rounded p-2 mb-2" [class.border-primary]="!u.olvasva" role="button"
+          (click)="uzenetMegnyit(u)">
           <div class="d-flex justify-content-between gap-2">
             <span class="fw-semibold">
               @if (!u.olvasva) { <span class="badge text-bg-primary me-1">Új</span> }
@@ -161,7 +173,8 @@
             <small class=" text-nowrap">{{ u.letrehozva | date: 'yyyy.MM.dd. HH:mm' }}</small>
           </div>
           <div class="small">
-            {{ u.tipus === 'korlevel' ? 'Körlevél' : 'Üzenet' }} – {{ u.kuldo_nev }}@if (u.latvanyossag) { ({{ u.latvanyossag }}) }
+            {{ u.tipus === 'korlevel' ? 'Körlevél' : 'Üzenet' }} – {{ u.kuldo_nev }}@if (u.latvanyossag) { ({{
+            u.latvanyossag }}) }
           </div>
           @if (kinyitott() === u.id) {
           <p class="mt-2 mb-0" style="white-space: pre-wrap">{{ u.szoveg }}</p>
