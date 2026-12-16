@@ -24,16 +24,16 @@ CREATE TABLE `szerepkor` (
 --  latvanyossag – látnivalók törzsadatai
 -- ----------------------------------------------------------------------------
 CREATE TABLE `latvanyossag` (
-  `latvanyossag_id`    INT(11)      NOT NULL AUTO_INCREMENT,
-  `megnevezes`         VARCHAR(150) NOT NULL,
-  `tartozkodasi_cim`   VARCHAR(255) NOT NULL,
-  `leiras`             TEXT         NOT NULL,
-  `megjelenhet`        TINYINT(1)   NOT NULL DEFAULT 0,
-  `megjelenes_kezdete` DATETIME              DEFAULT NULL,
-  `letrehozva_datum`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP(),
-  PRIMARY KEY (`latvanyossag_id`)
+    `latvanyossag_id`    INT(11)      NOT NULL AUTO_INCREMENT,
+    `megnevezes`         VARCHAR(150) NOT NULL,
+    `tartozkodasi_cim`   VARCHAR(255) NOT NULL,
+    `leiras`             TEXT         NOT NULL,
+    `allapot`            ENUM('aktiv','torolt') NOT NULL DEFAULT 'aktiv',
+    `megjelenhet`        TINYINT(1)   NOT NULL DEFAULT 0,
+    `megjelenes_kezdete` DATETIME              DEFAULT NULL,
+    `letrehozva_datum`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP(),
+    PRIMARY KEY (`latvanyossag_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_hungarian_ci;
-
 
 -- ============================================================================
 --  2. FELHASZNÁLÓK
@@ -93,6 +93,7 @@ CREATE TABLE `beosztas` (
   `csatlakozas_datum` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP(),
   `kilepett_datum`    DATETIME          DEFAULT NULL,
   PRIMARY KEY (`beosztas_id`),
+  UNIQUE KEY `uq_beosztas_id_latvanyossag` (`beosztas_id`,`latvanyossag_id`),
   KEY `idx_beosztas_felhasznalo`  (`felhasznalo_id`),
   KEY `idx_beosztas_latvanyossag` (`latvanyossag_id`),
   CONSTRAINT `fk_beosztas_felhasznalo`
@@ -127,18 +128,20 @@ CREATE TABLE `latvanyossag_kep` (
 --  latvanyossag_terulet – megvásárolható területek / szekciók
 -- ----------------------------------------------------------------------------
 CREATE TABLE `latvanyossag_terulet` (
-  `terulet_id`         INT(11)       NOT NULL AUTO_INCREMENT,
-  `latvanyossag_id`    INT(11)       NOT NULL,
-  `terulet_megnevezes` VARCHAR(100)  NOT NULL,
-  `terulet_leiras`     TEXT          NOT NULL,
-  `terulet_ar`         DECIMAL(10,2) NOT NULL,
-  PRIMARY KEY (`terulet_id`),
-  KEY `idx_terulet_latvanyossag` (`latvanyossag_id`),
-  CONSTRAINT `fk_terulet_latvanyossag`
-    FOREIGN KEY (`latvanyossag_id`) REFERENCES `latvanyossag` (`latvanyossag_id`)
-    ON DELETE CASCADE ON UPDATE CASCADE
+    `terulet_id`         INT(11)       NOT NULL AUTO_INCREMENT,
+    `latvanyossag_id`    INT(11)       NOT NULL,
+    `terulet_megnevezes` VARCHAR(100)  NOT NULL,
+    `terulet_leiras`     TEXT          NOT NULL,
+    `terulet_ar`         DECIMAL(10,2) NOT NULL,
+    `allapot`            ENUM('aktiv','torolt') NOT NULL DEFAULT 'aktiv',
+    PRIMARY KEY (`terulet_id`),
+    KEY `idx_terulet_latvanyossag` (`latvanyossag_id`),
+    CONSTRAINT `fk_terulet_latvanyossag`
+        FOREIGN KEY (`latvanyossag_id`)
+        REFERENCES `latvanyossag` (`latvanyossag_id`)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_hungarian_ci;
-
 -- ----------------------------------------------------------------------------
 --  nyitvatartas – heti nyitvatartás
 -- ----------------------------------------------------------------------------
@@ -178,7 +181,7 @@ CREATE TABLE `zarva_tartas` (
   `zarvatartas_id`  INT(11)  NOT NULL AUTO_INCREMENT,
   `latvanyossag_id` INT(11)  NOT NULL,
   `kezdo_datum`     DATETIME NOT NULL,
-  `vege_datum`      DATETIME NOT NULL,
+  `vege_datum`      DATETIME DEFAULT NULL,
   `indok`           VARCHAR(255) DEFAULT NULL,
   PRIMARY KEY (`zarvatartas_id`),
   KEY `idx_zarva_latvanyossag_idoszak` (`latvanyossag_id`,`kezdo_datum`,`vege_datum`),
@@ -218,7 +221,7 @@ CREATE TABLE `csoport_tagok` (
   `felhasznalo_id`     INT(11)  NOT NULL,
   `csatlakozasi_ido`   DATETIME DEFAULT NULL,
   `tag_allapot`        ENUM('aktiv','fuggoben','kilepett','elutasitott') NOT NULL DEFAULT 'fuggoben',
-  `meghivo_token_hash` CHAR(64) DEFAULT NULL,
+  `meghivo_token_hash` VARCHAR(64) DEFAULT NULL,
   `meghivo_lejarat`    DATETIME DEFAULT NULL,
   PRIMARY KEY (`csoport_tagok_id`),
   UNIQUE KEY `uq_csoport_tagok_csoport_felhasznalo` (`csoport_id`,`felhasznalo_id`),
@@ -379,14 +382,12 @@ CREATE TABLE `beolvasas_naplozas` (
   PRIMARY KEY (`naplo_id`),
   KEY `idx_naplo_felhasznalo_berlet`   (`felhasznalo_berlet_id`),
   KEY `idx_naplo_latvanyossag_belepes` (`latvanyossag_id`,`belepes_ideje`),
-  KEY `idx_naplo_beosztas`             (`beosztas_id`),
+  KEY `idx_naplo_beosztas_latvanyossag` (`beosztas_id`,`latvanyossag_id`),
   CONSTRAINT `fk_naplo_felhasznalo_berlet`
     FOREIGN KEY (`felhasznalo_berlet_id`) REFERENCES `felhasznalo_berlet` (`felhasznalo_berlet_id`)
     ON UPDATE CASCADE,
-  CONSTRAINT `fk_naplo_latvanyossag`
-    FOREIGN KEY (`latvanyossag_id`) REFERENCES `latvanyossag` (`latvanyossag_id`)
-    ON UPDATE CASCADE,
-  CONSTRAINT `fk_naplo_beosztas`
-    FOREIGN KEY (`beosztas_id`) REFERENCES `beosztas` (`beosztas_id`)
+  CONSTRAINT `fk_naplo_beosztas_latvanyossag`
+    FOREIGN KEY (`beosztas_id`,`latvanyossag_id`)
+    REFERENCES `beosztas` (`beosztas_id`,`latvanyossag_id`)
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_hungarian_ci;
