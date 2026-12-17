@@ -96,13 +96,6 @@ async function barionHivas(url, beallitas) {
 // Fizetés indítása
 // ---------------------------------------------------------------------
 async function fizetesInditas(adat) {
-  console.log("\n========== BARION PAYMENT START ==========");
-  console.log("PaymentRequestId:", adat.paymentRequestId);
-  console.log("Összeg:", adat.osszeg, adat.penznem);
-  console.log("Payer:", adat.payerEmail);
-  console.log("Környezet:", process.env.BARION_KORNYEZET);
-  console.log("==========================================\n");
-
   try {
     const valasz = await barionHivas(
       `${kornyezet().api}/v2/Payment/Start`,
@@ -140,12 +133,6 @@ async function fizetesInditas(adat) {
         }),
       }
     );
-
-    console.log("\n========== BARION START SUCCESS ==========");
-    console.log("PaymentId:", valasz.PaymentId);
-    console.log("GatewayUrl:", valasz.GatewayUrl);
-    console.log("Status:", valasz.Status);
-    console.log("==========================================\n");
 
     return valasz;
 

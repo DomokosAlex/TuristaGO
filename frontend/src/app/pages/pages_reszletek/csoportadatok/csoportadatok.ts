@@ -9,8 +9,21 @@ import { DatePipe } from '@angular/common';
 import { hibaSzoveg } from '../../../core/hiba';
 import { Router, RouterLink } from '@angular/router';
 
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatNativeDateModule } from '@angular/material/core';
+
 @Component({
-  imports: [DatePipe, FormField, FormRoot, RouterLink],
+  imports: [
+    DatePipe,
+    FormField,
+    FormRoot,
+    MatDatepickerModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatNativeDateModule,
+  ],
   selector: 'app-csoportadatok',
   styleUrl: './csoportadatok.css',
   templateUrl: './csoportadatok.html',
@@ -210,8 +223,6 @@ export class Csoportadatok {
     () => this.rendelesek.value()?.find((r) => r.allapot === 'folyamatban')?.rendeles_id ?? null,
   );
 
-  protected readonly aktivRendeles = this.rendelesApi.EgyRendelesLeker(this.folyamatbanId);
-
   RendelesTorol(rendeles_id: number) {
     this.rendelesApi.RendelesTorol(rendeles_id).subscribe({
       next: () => this.rendelesek.reload(),
@@ -226,6 +237,73 @@ export class Csoportadatok {
       next: () => this.aktivRendeles.reload(),
       error: (err) => {
         this.mentesHiba.set(hibaSzoveg(err));
+      },
+    });
+  }
+
+  // Mai nap – legkorábban választható dátum
+  protected readonly legkorabbiDatum = (() => {
+    const datum = new Date();
+    datum.setHours(0, 0, 0, 0);
+    return datum;
+  })();
+
+  // Alapértelmezett időszak: ma → ma + 2 nap
+  private readonly alapertelmezettKezdet = new Date(this.legkorabbiDatum);
+
+  private readonly alapertelmezettVege = (() => {
+    const datum = new Date(this.legkorabbiDatum);
+    datum.setDate(datum.getDate() + 2);
+    return datum;
+  })();
+
+  private readonly fizetesModell = signal({
+    ervenyes_kezdet: this.alapertelmezettKezdet as Date | null,
+    ervenyes_vege: this.alapertelmezettVege as Date | null,
+  });
+
+  protected readonly fizetesUrlap = form(this.fizetesModell, (schema) => {
+    required(schema.ervenyes_kezdet);
+    required(schema.ervenyes_vege);
+  });
+
+  // Dátum formázása YYYY-MM-DD alakra
+  private datumFormazasa(datum: Date): string {
+    const ev = datum.getFullYear();
+    const honap = String(datum.getMonth() + 1).padStart(2, '0');
+    const nap = String(datum.getDate()).padStart(2, '0');
+
+    return `${ev}-${honap}-${nap}`;
+  }
+
+  // A GET kéréshez szükséges dátumparaméterek
+  private readonly datumParameterek = computed(() => {
+    const kezdet = this.fizetesUrlap.ervenyes_kezdet().value();
+    const vege = this.fizetesUrlap.ervenyes_vege().value();
+
+    return {
+      ervenyes_kezdet: kezdet ? this.datumFormazasa(kezdet) : null,
+      ervenyes_vege: vege ? this.datumFormazasa(vege) : null,
+    };
+  });
+
+  // A rendelés automatikusan újratöltődik a dátumok változásakor
+  protected readonly aktivRendeles = this.rendelesApi.EgyRendelesLeker(
+    this.folyamatbanId,
+    this.datumParameterek,
+  );
+
+  FizetesreNavigalas(rendelesId: number): void {
+    if (this.fizetesUrlap().invalid()) return;
+
+    const { ervenyes_kezdet, ervenyes_vege } = this.datumParameterek();
+
+    if (!ervenyes_kezdet || !ervenyes_vege) return;
+
+    this.router.navigate(['/fizetes', rendelesId], {
+      queryParams: {
+        ervenyes_kezdet,
+        ervenyes_vege,
       },
     });
   }

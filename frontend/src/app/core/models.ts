@@ -183,6 +183,8 @@ export interface Rendeles {
   osszeg: number; // decimal (10,2)
 }
 
+
+
 export interface BerletBirtokos {
   felhasznalo_id: number;
   vezeteknev: string;
@@ -603,7 +605,11 @@ export interface RendelesTetel {
   csoport_id: number;
   csoport_nev: string;
   allapot: Rendeles_allapot;
-  osszeg: number;
+
+  alap_osszeg: number; // Egynapos alapár
+  osszeg: number;      // A kiválasztott időszak teljes ára
+  napok: number;       // A kiválasztott napok száma
+
   teruletek: RendelesTerulet[];
 }
 
@@ -672,6 +678,11 @@ export interface FizetesValasz {
   payment_request_id: string;
   payment_id: string;
   gateway_url: string;
+
+  ervenyes_kezdet: string;
+  ervenyes_vege: string;
+  napok: number;
+  osszeg: number;
 }
 
 // GET /api/fizetes/:id/allapot

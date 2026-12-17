@@ -19,6 +19,21 @@
 //  A db lehet a pool vagy egy tranzakció kapcsolata is.
 // =====================================================================
 
+// Ár-szorzó a bérlet napjainak számára (a kezdő és a záró nap is beleszámít).
+// 1. nap: 100%, 2.: 95%, 3.: 90%, 4.: 85%, 5.: 80%, a 6. naptól minden nap 75%.
+// Az értékek 0.05 többszörösei, a kerekítés csak a lebegőpontos zajt szedi le.
+// A db.query() a számot literálként illeszti az SQL-be, így a MySQL pontos decimálisként
+// számol vele (db.execute()-tal ez nem lenne igaz).
+function idotartamSzorzo(napok) {
+  if (!Number.isInteger(napok) || napok < 1)
+    throw new Error(`Érvénytelen napok száma: ${napok}`);
+  const szorzo =
+    napok <= 5
+      ? napok - (0.05 * napok * (napok - 1)) / 2
+      : 4.5 + 0.75 * (napok - 5);
+  return Math.round(szorzo * 100) / 100;
+}
+
 // Rendelés területei × résztvevők × az adott látványosság kedvezménye
 const RESZTVEVOK_SQL = `
        FROM rendeles_teruletei rt
@@ -35,36 +50,80 @@ const RESZTVEVOK_SQL = `
         AND k.kedvezmeny_nev  = COALESCE(f.preferalt_kedvezmeny, 'Felnőtt')
       WHERE rt.rendeles_id = ?`;
 
-async function osszegFrissites(db, rendelesId) {
-  const [sorok] = await db.query(
-    `SELECT COALESCE(SUM(ROUND(t.terulet_ar * (1 - COALESCE(k.kedvezmeny_merteke, 0) / 100), 0)), 0) AS osszeg
- ${RESZTVEVOK_SQL}`,
-    [rendelesId]
-  );
-  const osszeg = Number(sorok[0].osszeg);
+// napok: alapból 1 (egynapos alapár), hogy a rendeles.js hívásai változatlanul működjenek
+// Közös számítás: egynapos alapár + kiválasztott időszak teljes ára
+async function osszegekLekerdezese(db, rendelesId, napok = 1) {
+  const szorzo = idotartamSzorzo(napok);
 
-  await db.query("UPDATE rendeles SET osszeg = ? WHERE rendeles_id = ?", [osszeg, rendelesId]);
-  return osszeg;
+  const [sorok] = await db.query(
+    `SELECT
+       COALESCE(
+         SUM(
+           ROUND(
+             t.terulet_ar
+             * (1 - COALESCE(k.kedvezmeny_merteke, 0) / 100),
+             0
+           )
+         ),
+         0
+       ) AS alap_osszeg,
+
+       COALESCE(
+         SUM(
+           ROUND(
+             t.terulet_ar
+             * ?
+             * (1 - COALESCE(k.kedvezmeny_merteke, 0) / 100),
+             0
+           )
+         ),
+         0
+       ) AS teljes_osszeg
+
+     ${RESZTVEVOK_SQL}`,
+    [szorzo, rendelesId],
+  );
+
+  return {
+    alapOsszeg: Number(sorok[0].alap_osszeg),
+    teljesOsszeg: Number(sorok[0].teljes_osszeg),
+  };
 }
+
+// Csak kiszámolja az összegeket, nem módosítja az adatbázist.
+async function osszegekSzamitas(db, rendelesId, napok = 1) {
+  return await osszegekLekerdezese(db, rendelesId, napok);
+}
+
+// Kiszámolja az összegeket, és elmenti az egynapos alapárat.
+async function osszegekFrissites(db, rendelesId, napok = 1) {
+  const osszegek = await osszegekLekerdezese(db, rendelesId, napok);
+
+  await db.query("UPDATE rendeles SET osszeg = ? WHERE rendeles_id = ?", [
+    osszegek.alapOsszeg,
+    rendelesId,
+  ]);
+
+  return osszegek;
+}
+
 
 // Tételek: [{ latvanyossag, terulet, kedvezmeny_nev, kedvezmeny_szazalek,
 //             egysegar, darab, fizetendo }]
-async function rendelesTetelek(db, rendelesId) {
+async function rendelesTetelek(db, rendelesId, napok = 1) {
+  const szorzo = idotartamSzorzo(napok);
   const [sorok] = await db.query(
-    `SELECT l.megnevezes                               AS latvanyossag,
-            t.terulet_megnevezes                       AS terulet,
+    `SELECT l.megnevezes AS latvanyossag,
+            t.terulet_megnevezes AS terulet,
             COALESCE(f.preferalt_kedvezmeny, 'Felnőtt') AS kedvezmeny_nev,
-            COALESCE(k.kedvezmeny_merteke, 0)          AS kedvezmeny_szazalek,
-            t.terulet_ar                               AS egysegar,
-            COUNT(*)                                   AS darab,
-            SUM(
-  ROUND(t.terulet_ar * (1 - COALESCE(k.kedvezmeny_merteke, 0) / 100), 0)
-) AS fizetendo
+            COALESCE(k.kedvezmeny_merteke, 0) AS kedvezmeny_szazalek,
+            ROUND(t.terulet_ar * ?, 0) AS egysegar,
+            COUNT(*) AS darab,
+            SUM(ROUND(t.terulet_ar * ? * (1 - COALESCE(k.kedvezmeny_merteke, 0) / 100), 0)) AS fizetendo
      ${RESZTVEVOK_SQL}
-      GROUP BY l.latvanyossag_id, l.megnevezes, t.terulet_id, t.terulet_megnevezes, t.terulet_ar,
-               COALESCE(f.preferalt_kedvezmeny, 'Felnőtt'), k.kedvezmeny_merteke
-      ORDER BY l.megnevezes, t.terulet_megnevezes, kedvezmeny_nev`,
-    [rendelesId]
+     GROUP BY ... (unchanged)
+     ORDER BY ...`,
+    [szorzo, szorzo, rendelesId],
   );
 
   return sorok.map((s) => ({
@@ -77,5 +136,8 @@ async function rendelesTetelek(db, rendelesId) {
     fizetendo: Number(s.fizetendo),
   }));
 }
-
-module.exports = { osszegFrissites, rendelesTetelek };
+module.exports = {
+  osszegekSzamitas,
+  osszegekFrissites,
+  rendelesTetelek,
+};

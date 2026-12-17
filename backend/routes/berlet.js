@@ -6,7 +6,6 @@
 //  saját QR kódja van, de a csoporton belül mind ugyanarra a bérletre hivatkoznak.
 //  A bérlet a rendelés látványosságaira / területeire érvényes.
 //
-//  POST /api/berlet          bérlet létrehozása egy kifizetett rendelésből (csak a vezető)
 //  GET  /api/berlet          saját bérleteim
 //  GET  /api/berlet/:id      bérlet részletei: látványosságok, területek (+ birtokosok a vezetőnek)
 //  GET  /api/berlet/:id/qr   saját QR token (csak ha még használható)
@@ -51,7 +50,7 @@ async function allapotFrissites() {
   await pool.query(
     `UPDATE berlet
         SET allapot = CASE
-              WHEN NOW() > ervenyes_vege    THEN 'lejart'
+              WHEN NOW() >= ervenyes_vege    THEN 'lejart'
               WHEN NOW() >= ervenyes_kezdet THEN 'aktiv'
               ELSE 'inaktiv' END
       WHERE allapot <> 'lejart'`
@@ -151,49 +150,6 @@ async function qrEmailekKuldese(berletId) {
   }
   if (hibak) throw new Error(`${hibak} / ${birtokosok.length} QR e-mail nem ment ki`);
 }
-
-// ---------- BÉRLET LÉTREHOZÁSA (csak a vezető) ----------
-// Body: { rendeles_id, ervenyes_kezdet, ervenyes_vege }   (pl. "2026-11-01 08:00")
-router.post("/", async (req, res) => {
-  try {
-    const { rendeles_id, ervenyes_kezdet, ervenyes_vege } = req.body || {};
-
-    if (!rendeles_id || !ervenyes_kezdet || !ervenyes_vege) {
-      return res.status(400).json({ error: "Hiányzó mezők" });
-    }
-    if (!joId(rendeles_id)) {
-      return res.status(400).json({ error: "Hibás rendelés azonosító" });
-    }
-    const kezdet = new Date(ervenyes_kezdet);
-    const vege = new Date(ervenyes_vege);
-    if (isNaN(kezdet) || isNaN(vege)) return res.status(400).json({ error: "Érvénytelen dátum" });
-    if (vege < kezdet) return res.status(400).json({ error: "A vége nem lehet a kezdet előtt" });
-
-    const [sorok] = await pool.query(
-      `SELECT r.allapot, c.vezeto_felhasznalo_id, c.allapot AS csoport_allapot,
-              (SELECT COUNT(*) FROM berlet b WHERE b.rendeles_id = r.rendeles_id) AS van_berlet
-         FROM rendeles r JOIN csoport c ON c.csoport_id = r.csoport_id
-        WHERE r.rendeles_id = ?`,
-      [rendeles_id]
-    );
-    const rendeles = sorok[0];
-
-    if (!rendeles || rendeles.csoport_allapot === "torolt") {
-      return res.status(404).json({ error: "Nincs ilyen rendelés" });
-    }
-    if (rendeles.vezeto_felhasznalo_id !== req.user.id) {
-      return res.status(403).json({ error: "Csak a csoport vezetője indíthatja a vásárlást" });
-    }
-    if (rendeles.allapot !== "kifizetve") return res.status(409).json({ error: "A rendelés még nincs kifizetve" });
-    if (rendeles.van_berlet) return res.status(409).json({ error: "Ehhez a rendeléshez már van bérlet" });
-
-    const eredmeny = await berletLetrehozas(rendeles_id, ervenyes_kezdet, ervenyes_vege);
-    hatterben(qrEmailekKuldese(eredmeny.berlet_id), `QR-kódok: berlet_id=${eredmeny.berlet_id}`);
-    res.status(201).json(eredmeny);
-  } catch (err) {
-    hibaValasz(res, err);
-  }
-});
 
 // ---------- SAJÁT BÉRLETEIM ----------
 router.get("/", async (req, res) => {
